@@ -1,0 +1,12 @@
+*.csv
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.bmp
+*.png
+!assets/*.png
+photos/
+entries/
+.DS_Store
+Thumbs.db
