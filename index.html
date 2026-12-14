@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=pad2">
+  <link rel="stylesheet" href="styles.css?v=mobile1">
 </head>
 <body>
   <div id="setup" class="setup">
@@ -97,6 +97,12 @@
       <p class="eyebrow">Christmas Prize Draw</p>
       <h2>£1,000 in cash</h2>
       <p id="titleCount" class="title-count"></p>
+      <div id="drawLoading" class="draw-loading" hidden>
+        <p class="draw-loading-label">Loading...</p>
+        <div class="draw-loading-track" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="drawLoadingBar" class="draw-loading-bar"></div>
+        </div>
+      </div>
       <div id="countdown" class="countdown" hidden></div>
     </div>
 

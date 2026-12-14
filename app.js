@@ -53,6 +53,8 @@
     titleBeat: document.getElementById("titleBeat"),
     titleCount: document.getElementById("titleCount"),
     countdown: document.getElementById("countdown"),
+    drawLoading: document.getElementById("drawLoading"),
+    drawLoadingBar: document.getElementById("drawLoadingBar"),
     rollCard: document.getElementById("rollCard"),
     rollProgress: document.getElementById("rollProgress"),
     carouselViewport: document.getElementById("carouselViewport"),
@@ -557,6 +559,49 @@
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
+  function hideLoading() {
+    cancelAnimationFrame(state.loadingRaf);
+    state.loadingRaf = 0;
+    clearTimeout(state.loadingTimer);
+    state.loadingTimer = 0;
+    if (state.loadingResolve) {
+      const resolve = state.loadingResolve;
+      state.loadingResolve = null;
+      resolve();
+    }
+    if (els.drawLoading) els.drawLoading.hidden = true;
+    if (els.drawLoadingBar) els.drawLoadingBar.style.transform = "scaleX(0)";
+  }
+
+  function showLoading(durationMs) {
+    hideLoading();
+    els.drawLoading.hidden = false;
+    const track = els.drawLoading.querySelector(".draw-loading-track");
+    const started = performance.now();
+    return new Promise((resolve) => {
+      state.loadingResolve = resolve;
+      const finish = () => {
+        if (state.loadingResolve !== resolve) return;
+        state.loadingResolve = null;
+        clearTimeout(state.loadingTimer);
+        state.loadingTimer = 0;
+        els.drawLoadingBar.style.transform = "scaleX(1)";
+        if (track) track.setAttribute("aria-valuenow", "100");
+        resolve();
+      };
+      const frame = (now) => {
+        if (state.loadingResolve !== resolve) return;
+        const t = Math.min(1, (now - started) / Math.max(durationMs, 1));
+        els.drawLoadingBar.style.transform = `scaleX(${t})`;
+        if (track) track.setAttribute("aria-valuenow", String(Math.round(t * 100)));
+        if (t < 1) state.loadingRaf = requestAnimationFrame(frame);
+        else finish();
+      };
+      state.loadingRaf = requestAnimationFrame(frame);
+      state.loadingTimer = setTimeout(finish, durationMs + 80);
+    });
+  }
+
   function randomIndex(max) {
     if (max <= 1) return 0;
     const buf = new Uint32Array(1);
@@ -1032,6 +1077,7 @@
     els.winnerCard.hidden = true;
     els.stage.classList.remove("showing-winner");
     els.countdown.hidden = true;
+    hideLoading();
     stopConfetti();
     stopFades();
 
@@ -1041,8 +1087,9 @@
     const sequence = spin.sequence;
 
     els.titleCount.textContent = `${pool.length} entries in the draw`;
-    await sleep(1800);
+    await showLoading(2400);
     if (cancelled()) return;
+    hideLoading();
     els.countdown.hidden = false;
     for (const n of ["3", "2", "1"]) {
       if (cancelled()) return;
@@ -1087,6 +1134,8 @@
     if (state.liveLocked && !state.practice && !state.drawing) return;
     state.drawId += 1;
     state.drawing = false;
+    clearTimeout(state.loadingTimer);
+    hideLoading();
     if (typeof state.abortCarousel === "function") state.abortCarousel();
     clearTimeout(state.carouselTimer);
     cancelAnimationFrame(state.carouselRaf);
