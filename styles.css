@@ -59,14 +59,15 @@ button, label, input, select { font: inherit; }
 }
 
 .eyebrow {
-  margin: 0 0 8px;
-  letter-spacing: 0.16em;
-  padding-left: 0.16em;
+  margin: 10px 0 12px;
+  letter-spacing: 0.28em;
+  padding-left: 0.28em;
   text-align: center;
   text-transform: uppercase;
   font-size: clamp(18px, 1.6vw, 28px);
   font-weight: 700;
   opacity: 0.92;
+  word-spacing: 0.18em;
 }
 
 .topbar h1,
@@ -83,6 +84,9 @@ h1, h2, h3 { margin: 0; }
   font-size: clamp(48px, 5.4vw, 92px);
   font-weight: 800;
   line-height: 1.05;
+  letter-spacing: 0.06em;
+  word-spacing: 0.16em;
+  padding: 0 24px;
 }
 
 .setup-main {
@@ -390,6 +394,12 @@ h1, h2, h3 { margin: 0; }
   text-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
+.title-beat h2 {
+  letter-spacing: 0.06em;
+  word-spacing: 0.16em;
+  padding: 0 24px;
+}
+
 .title-count { font-size: clamp(26px, 2.4vw, 40px); opacity: 0.95; }
 
 .countdown {
@@ -512,60 +522,6 @@ h1, h2, h3 { margin: 0; }
   }
 
   .draw-copy h2 { margin-top: 12px; }
-}
-
-.adjust-panel {
-  position: sticky;
-  top: 0;
-  z-index: 8;
-  margin: 0;
-  padding: 16px 24px;
-  background: #FFFFFF;
-  border-bottom: 1px solid var(--line);
-  text-align: center;
-}
-
-.adjust-panel p { margin: 0 0 8px; color: var(--navy); font-weight: 700; }
-
-.adjust-readout { font-size: 20px; }
-
-.adjust-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-}
-
-.center-guide {
-  position: fixed;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 2px;
-  margin-left: -1px;
-  background: rgba(40, 101, 225, 0.7);
-  z-index: 9;
-  pointer-events: none;
-}
-
-body.adjusting .logo,
-body.adjusting .brand-copy,
-body.adjusting .title-beat {
-  cursor: grab;
-  outline: 2px dashed rgba(255, 255, 255, 0.9);
-  outline-offset: 6px;
-  touch-action: none;
-  user-select: none;
-}
-
-body.adjusting .brand-copy {
-  outline-color: rgba(255, 255, 255, 0.9);
-  width: fit-content;
-}
-
-body.adjusting .is-selected {
-  outline-color: #FFFFFF;
-  outline-style: solid;
 }
 
 @media (max-width: 979px) {

@@ -920,129 +920,13 @@
     if (!els.winnerCard.hidden) resizeConfetti();
   });
 
-  const LAYOUT_KEY = "homesni-draw-layout";
   const layoutDefaults = { logoX: 11, logoY: 4, titleX: 0, titleY: 0 };
-  const layout = { ...layoutDefaults };
-  const adjustPanel = document.getElementById("adjustPanel");
-  const adjustReadout = document.getElementById("adjustReadout");
-  const centerGuide = document.getElementById("centerGuide");
   const brandCopy = document.querySelector(".brand-copy");
-  let selectedMove = "logo";
-  let drag = null;
-
-  function loadLayout() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) || "null");
-      if (!saved) return;
-      ["logoX", "logoY", "titleX", "titleY"].forEach((key) => {
-        if (Number.isFinite(saved[key])) layout[key] = saved[key];
-      });
-    } catch (error) {
-      localStorage.removeItem(LAYOUT_KEY);
-    }
-  }
-
-  function applyLayout() {
-    document.querySelectorAll(".logo").forEach((logo) => {
-      logo.style.transform = `translate(${layout.logoX}px, ${layout.logoY}px)`;
-    });
-    brandCopy.style.transform = `translate(${layout.titleX}px, ${layout.titleY}px)`;
-    els.titleBeat.style.transform = `translate(${layout.titleX}px, ${layout.titleY}px)`;
-    adjustReadout.textContent = `Logo ${Math.round(layout.logoX)}, ${Math.round(layout.logoY)} · Title ${Math.round(layout.titleX)}, ${Math.round(layout.titleY)}`;
-  }
-
-  function setAdjusting(on) {
-    document.body.classList.toggle("adjusting", on);
-    adjustPanel.hidden = !on;
-    centerGuide.hidden = !on;
-    document.getElementById("adjustBtn").textContent = on ? "Adjusting layout" : "Adjust layout";
-  }
-
-  function moveTarget(el) {
-    if (el.closest(".logo")) return "logo";
-    if (el.closest(".brand-copy") || el.closest(".title-beat")) return "title";
-    return "";
-  }
-
-  function markSelected(kind) {
-    selectedMove = kind;
-    document.querySelectorAll(".logo, .brand-copy, .title-beat").forEach((el) => el.classList.remove("is-selected"));
-    if (kind === "logo") document.querySelectorAll(".logo").forEach((el) => el.classList.add("is-selected"));
-    if (kind === "title") {
-      brandCopy.classList.add("is-selected");
-      els.titleBeat.classList.add("is-selected");
-    }
-  }
-
-  document.getElementById("adjustBtn").addEventListener("click", () => {
-    setAdjusting(adjustPanel.hidden);
-    if (!adjustPanel.hidden) markSelected("logo");
+  document.querySelectorAll(".logo").forEach((logo) => {
+    logo.style.transform = `translate(${layoutDefaults.logoX}px, ${layoutDefaults.logoY}px)`;
   });
-  document.getElementById("adjustDoneBtn").addEventListener("click", () => setAdjusting(false));
-  document.getElementById("adjustSaveBtn").addEventListener("click", () => {
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
-    adjustReadout.textContent = `Saved. Logo ${Math.round(layout.logoX)}, ${Math.round(layout.logoY)} · Title ${Math.round(layout.titleX)}, ${Math.round(layout.titleY)}`;
-  });
-  document.getElementById("adjustResetBtn").addEventListener("click", () => {
-    layout.logoX = layoutDefaults.logoX;
-    layout.logoY = layoutDefaults.logoY;
-    layout.titleX = layoutDefaults.titleX;
-    layout.titleY = layoutDefaults.titleY;
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
-    applyLayout();
-  });
-
-  document.addEventListener("pointerdown", (event) => {
-    if (!document.body.classList.contains("adjusting")) return;
-    const kind = moveTarget(event.target);
-    if (!kind) return;
-    event.preventDefault();
-    markSelected(kind);
-    drag = {
-      kind,
-      startX: event.clientX,
-      startY: event.clientY,
-      originX: kind === "logo" ? layout.logoX : layout.titleX,
-      originY: kind === "logo" ? layout.logoY : layout.titleY,
-    };
-  });
-  document.addEventListener("pointermove", (event) => {
-    if (!drag) return;
-    const x = drag.originX + event.clientX - drag.startX;
-    const y = drag.originY + event.clientY - drag.startY;
-    if (drag.kind === "logo") {
-      layout.logoX = x;
-      layout.logoY = y;
-    } else {
-      layout.titleX = x;
-      layout.titleY = y;
-    }
-    applyLayout();
-  });
-  document.addEventListener("pointerup", () => { drag = null; });
-  document.addEventListener("keydown", (event) => {
-    if (!document.body.classList.contains("adjusting")) return;
-    const step = event.shiftKey ? 10 : 1;
-    const delta = {
-      ArrowLeft: [-step, 0],
-      ArrowRight: [step, 0],
-      ArrowUp: [0, -step],
-      ArrowDown: [0, step],
-    }[event.key];
-    if (!delta) return;
-    event.preventDefault();
-    if (selectedMove === "logo") {
-      layout.logoX += delta[0];
-      layout.logoY += delta[1];
-    } else {
-      layout.titleX += delta[0];
-      layout.titleY += delta[1];
-    }
-    applyLayout();
-  });
-
-  loadLayout();
-  applyLayout();
+  brandCopy.style.transform = `translate(${layoutDefaults.titleX}px, ${layoutDefaults.titleY}px)`;
+  els.titleBeat.style.transform = `translate(${layoutDefaults.titleX}px, ${layoutDefaults.titleY}px)`;
 
   window.__homesniDraw = {
     state,
