@@ -892,7 +892,7 @@
 
   function spinDurationMs() {
     const seconds = Number(els.spinDuration && els.spinDuration.value);
-    const safe = Number.isFinite(seconds) ? seconds : 24;
+    const safe = Number.isFinite(seconds) ? seconds : 60;
     return Math.round(Math.min(180, Math.max(6, safe)) * 1000);
   }
 
