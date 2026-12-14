@@ -6,6 +6,10 @@
 *.bmp
 *.png
 !assets/*.png
+!assets/agents/*.jpg
+!assets/agents/*.jpeg
+!assets/agents/*.png
+!assets/agents/*.webp
 photos/
 entries/
 .DS_Store

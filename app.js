@@ -35,6 +35,7 @@
     loadStatus: document.getElementById("loadStatus"),
     review: document.getElementById("review"),
     stats: document.getElementById("stats"),
+    agentGallery: document.getElementById("agentGallery"),
     entryList: document.getElementById("entryList"),
     unusedList: document.getElementById("unusedList"),
     practiceBtn: document.getElementById("practiceBtn"),
@@ -49,10 +50,14 @@
     rollPhoto: document.getElementById("rollPhoto"),
     rollName: document.getElementById("rollName"),
     rollMeta: document.getElementById("rollMeta"),
+    rollAgent: document.getElementById("rollAgent"),
+    rollAgentName: document.getElementById("rollAgentName"),
     winnerCard: document.getElementById("winnerCard"),
     winnerPhoto: document.getElementById("winnerPhoto"),
     winnerName: document.getElementById("winnerName"),
     winnerMeta: document.getElementById("winnerMeta"),
+    winnerAgent: document.getElementById("winnerAgent"),
+    winnerAgentName: document.getElementById("winnerAgentName"),
     modeBadge: document.getElementById("modeBadge"),
     muteBtn: document.getElementById("muteBtn"),
     fullBtn: document.getElementById("fullBtn"),
@@ -70,6 +75,81 @@
       .replace(/[^a-z0-9]+/g, " ")
       .trim()
       .replace(/\s+/g, " ");
+  }
+
+  const AGENT_LOGOS = [
+    { file: "bensons.jpg", label: "Bensons", keys: ["bensons"] },
+    { file: "brian-todd.jpg", label: "Brian Todd", keys: ["brian todd"] },
+    { file: "cps.jpg", label: "CPS", keys: ["cps"] },
+    { file: "goc-estate-agents.jpg", label: "GOC Estate Agents", keys: ["goc", "goc estate agents"] },
+    { file: "governor-rocks.jpg", label: "Governor Rocks", keys: ["governor rocks"] },
+    { file: "henry-graham-estate-agents.jpg", label: "Henry Graham Estate Agents", keys: ["henry graham", "henry graham estate agents"] },
+    { file: "hunter-campbell.jpg", label: "Hunter Campbell", keys: ["hunter campbell"] },
+    { file: "john-minnis.jpg", label: "John Minnis", keys: ["john minnis"] },
+    { file: "lindsay-graham.jpg", label: "Lindsay Graham", keys: ["lindsay graham"] },
+    { file: "mcgranaghan-estate-agents.jpg", label: "McGranaghan Estate Agents", keys: ["mcgranaghan", "mcgranaghan estate agents"] },
+    { file: "mclernon.jpg", label: "McLernon", keys: ["mclernon", "mclernon estate agents"] },
+    { file: "mcmillan-mcclure.jpg", label: "McMillan McClure", keys: ["mcmillan mcclure"] },
+    { file: "peter-rogers.jpg", label: "Peter Rogers", keys: ["peter rogers"] },
+    { file: "philip-tweedie.jpg", label: "Philip Tweedie", keys: ["philip tweedie"] },
+    { file: "pinpoint.jpg", label: "Pinpoint", keys: ["pinpoint"] },
+    { file: "pooler-estate-agents.jpg", label: "Pooler", keys: ["pooler", "pooler estate agents"] },
+    { file: "property-link.jpg", label: "Property Link", keys: ["property link", "propertylink"] },
+    { file: "property-people.jpg", label: "Property People", keys: ["property people"] },
+    { file: "rodgers-browne.jpg", label: "Rodgers & Browne", keys: ["rodgers browne", "rodgers and browne"] },
+    { file: "shooter-property-services.jpg", label: "Shooter Property Services", keys: ["shooter", "shooter property services"] },
+    { file: "simon-brien.jpg", label: "Simon Brien", keys: ["simon brien"] },
+    { file: "thomas-orr-estate-agents.jpg", label: "Thomas Orr", keys: ["thomas orr", "thomas orr estate agents"] },
+    { file: "ups.jpg", label: "UPS", keys: ["ups", "ulster property sales"] },
+  ];
+
+  function agentKey(value) {
+    return normText(String(value || "").replace(/&/g, " and "));
+  }
+
+  function agentLogo(name) {
+    const key = agentKey(name);
+    if (!key) return null;
+    const exact = AGENT_LOGOS.find((agent) => agent.keys.includes(key) || agentKey(agent.label) === key);
+    if (exact) return exact;
+    return AGENT_LOGOS.find((agent) => agent.keys.some((item) => key === item || key.startsWith(item + " ") || key.includes(" " + item + " ") || key.endsWith(" " + item))) || null;
+  }
+
+  function agentLogoSrc(name) {
+    const agent = agentLogo(name);
+    return agent ? `assets/agents/${agent.file}` : "";
+  }
+
+  function setAgentBadge(img, label, name) {
+    const agent = agentLogo(name);
+    const badge = img.parentElement;
+    if (!agent) {
+      badge.hidden = true;
+      img.removeAttribute("src");
+      label.textContent = name || "";
+      return;
+    }
+    badge.hidden = false;
+    img.src = `assets/agents/${agent.file}`;
+    img.alt = agent.label;
+    label.textContent = name || agent.label;
+  }
+
+  function renderAgentGallery() {
+    const seen = new Map();
+    state.entries.forEach((entry) => {
+      const agent = agentLogo(entry.agent);
+      const key = agent ? agent.file : agentKey(entry.agent);
+      if (!key || seen.has(key)) return;
+      seen.set(key, { name: entry.agent, agent });
+    });
+    const items = Array.from(seen.values());
+    els.agentGallery.hidden = items.length === 0;
+    els.agentGallery.innerHTML = items.map((item) => {
+      const src = item.agent ? `assets/agents/${item.agent.file}` : "";
+      const label = item.agent ? item.agent.label : item.name;
+      return `<figure class="agent-tile">${src ? `<img src="${src}" alt="${escapeHtml(label)}">` : `<div class="agent-logo-empty"></div>`}<span>${escapeHtml(label)}</span></figure>`;
+    }).join("");
   }
 
   function platformKey(value) {
@@ -293,6 +373,7 @@
     const unmatched = state.entries.length - matched.length;
     els.loadStatus.textContent = `${state.entries.length} entries loaded, ${state.photos.length} photos loaded.`;
     const duplicates = duplicatePhotoNotes();
+    renderAgentGallery();
     els.stats.innerHTML = [
       ["Entries", state.entries.length],
       ["Photos", state.photos.length],
@@ -309,8 +390,10 @@
         .concat(photo ? [`<option value="${photo.id}" selected>${escapeHtml(photo.name)}</option>`] : [])
         .concat(unused.map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`))
         .join("");
+      const logo = agentLogoSrc(entry.agent);
       return `<article class="entry-row ${photo ? "ok" : "missing"}">
         ${photo ? `<img src="${photo.url}" alt="">` : `<div class="thumb-fallback"></div>`}
+        ${logo ? `<img class="agent-logo" src="${logo}" alt="${escapeHtml(entry.agent)}">` : `<div class="agent-logo-empty" title="${escapeHtml(entry.agent)}"></div>`}
         <div>
           <strong>${escapeHtml(entry.name)}</strong>
           <span>Entry ${escapeHtml(entry.entryNo)} · ${escapeHtml(entry.platform)} · ${escapeHtml(entry.agent)}</span>
@@ -507,6 +590,7 @@
     els.rollPhoto.src = entry.photo.url;
     els.rollName.textContent = entry.name;
     els.rollMeta.textContent = `Entry ${entry.entryNo} · ${entry.agent} · ${entry.platform}`;
+    setAgentBadge(els.rollAgent, els.rollAgentName, entry.agent);
     els.rollProgress.textContent = `Entry ${index + 1} of ${total}`;
     els.rollCard.dataset.entryId = entry.id;
   }
@@ -578,6 +662,7 @@
     els.winnerPhoto.src = entry.photo.url;
     els.winnerName.textContent = entry.name;
     els.winnerMeta.textContent = `Entry ${entry.entryNo} · ${entry.agent} · ${entry.platform}`;
+    setAgentBadge(els.winnerAgent, els.winnerAgentName, entry.agent);
     els.winnerCard.dataset.entryId = entry.id;
     startConfetti();
   }
@@ -715,5 +800,7 @@
     matchedEntries,
     parsePhotoName,
     entriesFromCsv,
+    agentLogo,
+    agentLogoSrc,
   };
 })();

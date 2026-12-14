@@ -17,6 +17,8 @@ https://jacobhomesni.github.io/christmas-prize-draw/
 
 The CSV and photos stay in the browser. They are not uploaded.
 
+Estate agent logos are stored in `assets/agents/` and appear beside each entry, in the participating-agent row, and during the draw.
+
 ## Develop
 
 No build step. Static HTML, CSS, and JavaScript only.

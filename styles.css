@@ -153,14 +153,63 @@ h1, h2, h3 { margin: 0; }
   margin-top: 10px;
 }
 
+.agent-gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+.agent-tile {
+  width: 92px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.agent-tile img, .agent-logo, .agent-badge img {
+  object-fit: contain;
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.agent-tile img {
+  width: 84px;
+  height: 84px;
+}
+
+.agent-tile span {
+  color: var(--navy);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
 .entry-row, .unused-row {
   display: grid;
-  grid-template-columns: 64px 1fr auto;
+  grid-template-columns: 64px 52px 1fr auto;
   gap: 12px;
   align-items: center;
   padding: 8px;
   border: 1px solid var(--line);
   border-radius: 14px;
+}
+
+.agent-logo {
+  width: 52px;
+  height: 52px;
+}
+
+.agent-logo-empty {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: #FFFFFF;
+  border: 1px dashed var(--line);
 }
 
 .entry-row img, .unused-row img, .thumb-fallback {
@@ -309,6 +358,29 @@ h1, h2, h3 { margin: 0; }
 .roll-card h2, .winner-card h2 { margin-top: 16px; font-size: clamp(28px, 4vw, 48px); }
 .roll-card p, .winner-card p { margin: 6px 0 0; font-size: 18px; }
 
+.agent-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 6px 12px 6px 6px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.agent-badge[hidden] { display: none; }
+
+.agent-badge img {
+  width: 72px;
+  height: 72px;
+  border-color: rgba(255, 255, 255, 0.7);
+}
+
+.agent-badge span {
+  font-weight: 700;
+  font-size: 16px;
+}
+
 .winner-card { margin-top: 1vh; }
 .winner-frame { border-color: #FFFFFF; box-shadow: 0 0 0 8px rgba(40, 101, 225, 0.45), 0 24px 60px rgba(9, 20, 83, 0.35); }
 .prize-line { font-weight: 800; letter-spacing: 0.04em; }
@@ -324,7 +396,7 @@ h1, h2, h3 { margin: 0; }
 
 @media (max-width: 860px) {
   .review-grid { grid-template-columns: 1fr; }
-  .entry-row { grid-template-columns: 56px 1fr; }
+  .entry-row { grid-template-columns: 56px 48px 1fr; }
   .entry-row select { grid-column: 1 / -1; max-width: none; }
   .stage-chrome { align-items: flex-start; flex-direction: column; }
 }

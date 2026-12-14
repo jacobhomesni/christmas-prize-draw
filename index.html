@@ -43,6 +43,7 @@
 
       <section id="review" class="review" hidden>
         <div class="stats" id="stats"></div>
+        <div id="agentGallery" class="agent-gallery" hidden></div>
         <div class="review-actions">
           <button id="practiceBtn" class="btn btn-ghost" type="button" disabled>Practice draw</button>
           <button id="liveBtn" class="btn btn-primary" type="button" disabled>Start the draw</button>
@@ -87,6 +88,10 @@
       </div>
       <h2 id="rollName"></h2>
       <p id="rollMeta"></p>
+      <div class="agent-badge">
+        <img id="rollAgent" alt="">
+        <span id="rollAgentName"></span>
+      </div>
     </div>
 
     <div id="winnerCard" class="winner-card" hidden>
@@ -96,6 +101,10 @@
       </div>
       <h2 id="winnerName"></h2>
       <p id="winnerMeta"></p>
+      <div class="agent-badge">
+        <img id="winnerAgent" alt="">
+        <span id="winnerAgentName"></span>
+      </div>
       <p class="prize-line">£1,000 Christmas Prize Draw</p>
     </div>
 
