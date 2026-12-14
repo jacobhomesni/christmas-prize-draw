@@ -15,10 +15,10 @@
     photos: [],
     assignments: new Map(),
     drawing: false,
+    drawId: 0,
+    abortCarousel: null,
     liveLocked: false,
     practice: false,
-    muted: false,
-    audio: null,
     fadeTimer: 0,
     fadeQueue: [],
     fadeShown: new Set(),
@@ -28,6 +28,13 @@
 
   const els = {
     setup: document.getElementById("setup"),
+    reviewPage: document.getElementById("reviewPage"),
+    reviewStatus: document.getElementById("reviewStatus"),
+    reviewPhotoInput: document.getElementById("reviewPhotoInput"),
+    reviewPhotoPick: document.getElementById("reviewPhotoPick"),
+    reviewFolderPick: document.getElementById("reviewFolderPick"),
+    reviewFolderInput: document.getElementById("reviewFolderInput"),
+    backLoadBtn: document.getElementById("backLoadBtn"),
     dropZone: document.getElementById("dropZone"),
     csvInput: document.getElementById("csvInput"),
     photoInput: document.getElementById("photoInput"),
@@ -36,11 +43,11 @@
     review: document.getElementById("review"),
     stats: document.getElementById("stats"),
     sampleNote: document.getElementById("sampleNote"),
-    agentGallery: document.getElementById("agentGallery"),
     entryList: document.getElementById("entryList"),
     unusedList: document.getElementById("unusedList"),
     practiceBtn: document.getElementById("practiceBtn"),
     liveBtn: document.getElementById("liveBtn"),
+    spinDuration: document.getElementById("spinDuration"),
     stage: document.getElementById("stage"),
     backdrop: document.getElementById("backdrop"),
     titleBeat: document.getElementById("titleBeat"),
@@ -48,7 +55,8 @@
     countdown: document.getElementById("countdown"),
     rollCard: document.getElementById("rollCard"),
     rollProgress: document.getElementById("rollProgress"),
-    rollPhoto: document.getElementById("rollPhoto"),
+    carouselViewport: document.getElementById("carouselViewport"),
+    carouselTrack: document.getElementById("carouselTrack"),
     rollName: document.getElementById("rollName"),
     rollMeta: document.getElementById("rollMeta"),
     rollAgent: document.getElementById("rollAgent"),
@@ -61,7 +69,6 @@
     winnerAgent: document.getElementById("winnerAgent"),
     winnerAgentName: document.getElementById("winnerAgentName"),
     modeBadge: document.getElementById("modeBadge"),
-    muteBtn: document.getElementById("muteBtn"),
     exitBtn: document.getElementById("exitBtn"),
     confetti: document.getElementById("confetti"),
   };
@@ -134,23 +141,6 @@
     img.src = `assets/agents/${agent.file}`;
     img.alt = agent.label;
     label.textContent = name || agent.label;
-  }
-
-  function renderAgentGallery() {
-    const seen = new Map();
-    state.entries.forEach((entry) => {
-      const agent = agentLogo(entry.agent);
-      const key = agent ? agent.file : agentKey(entry.agent);
-      if (!key || seen.has(key)) return;
-      seen.set(key, { name: entry.agent, agent });
-    });
-    const items = Array.from(seen.values());
-    els.agentGallery.hidden = items.length === 0;
-    els.agentGallery.innerHTML = items.map((item) => {
-      const src = item.agent ? `assets/agents/${item.agent.file}` : "";
-      const label = item.agent ? item.agent.label : item.name;
-      return `<figure class="agent-tile">${src ? `<img src="${src}" alt="${escapeHtml(label)}">` : `<div class="agent-logo-empty"></div>`}<span>${escapeHtml(label)}</span></figure>`;
-    }).join("");
   }
 
   function platformKey(value) {
@@ -337,47 +327,28 @@
     return entry.platform || "Entry";
   }
 
-  async function makeSamplePhoto(entry, index) {
-    const canvas = document.createElement("canvas");
-    canvas.width = 720;
-    canvas.height = 900;
-    const ctx = canvas.getContext("2d");
-    const blueCard = index % 2 === 0;
-    ctx.fillStyle = blueCard ? "#2865E1" : "#091453";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = blueCard ? "#091453" : "#2865E1";
-    ctx.fillRect(0, 0, canvas.width, 150);
-    ctx.fillStyle = "#FFFFFF";
-    ctx.font = "700 28px Outfit, Segoe UI, sans-serif";
-    ctx.fillText("Sample entry", 48, 92);
+  const SAMPLE_PHOTOS = [
+    "assets/samples/mum-e1.jpg",
+    "assets/samples/mum-e2.jpg",
+    "assets/samples/mum-e3.jpg",
+    "assets/samples/mum-e4.jpg",
+    "assets/samples/mum-e5.jpg",
+    "assets/samples/dad-e1.jpg",
+    "assets/samples/dad-e2.jpg",
+    "assets/samples/dad-e3.jpg",
+    "assets/samples/dad-e4.jpg",
+    "assets/samples/dad-e5.jpg",
+  ];
 
-    const logo = await loadImage(agentLogoSrc(entry.agent));
-    if (logo) {
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(470, 190, 190, 190);
-      ctx.drawImage(logo, 485, 205, 160, 160);
-    }
-
-    ctx.fillStyle = "#FFFFFF";
-    ctx.font = "800 54px Outfit, Segoe UI, sans-serif";
-    const lines = wrapCanvasText(ctx, entry.name, 620);
-    lines.slice(0, 4).forEach((line, lineIndex) => {
-      ctx.fillText(line, 48, 470 + lineIndex * 64);
-    });
-    ctx.font = "600 32px Outfit, Segoe UI, sans-serif";
-    ctx.fillText(`Entry ${entry.entryNo}`, 48, 760);
-    ctx.fillText(platformLabel(entry), 48, 810);
-    ctx.font = "600 26px Outfit, Segoe UI, sans-serif";
-    ctx.fillText(entry.agent || "", 48, 858);
-
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-    const name = `${entry.name} ${platformFileLabel(entry)} entry ${entry.entryNo}.png`;
+  function makeSamplePhoto(entry, index) {
+    const name = `${entry.name} ${platformFileLabel(entry)} entry ${entry.entryNo}.jpg`;
     return {
       id: `sample-${entry.id}-${index}`,
       name,
-      url: URL.createObjectURL(blob),
+      url: SAMPLE_PHOTOS[index % SAMPLE_PHOTOS.length],
       parsed: parsePhotoName(name),
       sample: true,
+      entryId: entry.id,
     };
   }
 
@@ -387,17 +358,12 @@
     if (!state.entries.length || hasRealPhotos()) return;
     const run = ++sampleRun;
     clearSamplePhotos();
-    els.loadStatus.textContent = "Creating sample photos from the CSV.";
-    const created = [];
-    for (let i = 0; i < state.entries.length; i += 1) {
-      created.push(await makeSamplePhoto(state.entries[i], i));
-      if (run !== sampleRun) {
-        created.forEach((photo) => URL.revokeObjectURL(photo.url));
-        return;
-      }
-    }
+    els.loadStatus.textContent = "Loading sample entry photos.";
+    const created = state.entries.map((entry, index) => makeSamplePhoto(entry, index));
+    if (run !== sampleRun) return;
     state.photos = created;
-    autoMatch();
+    state.assignments = new Map();
+    created.forEach((photo) => state.assignments.set(photo.entryId, photo.id));
     renderReview();
   }
 
@@ -484,36 +450,30 @@
   function renderReview() {
     const hasData = state.entries.length > 0 || state.photos.length > 0;
     els.review.hidden = !hasData;
+    const showReview = state.entries.length > 0 && els.stage.hidden && !state.drawing;
+    if (!state.stayOnLoad) {
+      els.reviewPage.hidden = !showReview;
+      els.setup.hidden = showReview || !els.stage.hidden;
+    }
     if (!hasData) {
       els.loadStatus.textContent = "Waiting for the CSV and photos.";
       return;
     }
 
     const matched = matchedEntries();
-    const unmatched = state.entries.length - matched.length;
     const sampleCount = state.photos.filter((photo) => photo.sample).length;
-    els.sampleNote.hidden = sampleCount === 0;
     els.loadStatus.textContent = sampleCount
       ? `${state.entries.length} entries loaded, ${sampleCount} sample photos ready.`
       : `${state.entries.length} entries loaded, ${state.photos.length} photos loaded.`;
-    const duplicates = duplicatePhotoNotes();
-    renderAgentGallery();
-    els.stats.innerHTML = [
-      ["Entries", state.entries.length],
-      ["Photos", state.photos.length],
-      ["Matched", matched.length],
-      ["Unmatched entries", unmatched],
-      ["Unused photos", unusedPhotos().length],
-      ["Duplicate photo names", duplicates.length],
-    ].map(([label, value]) => `<div class="stat">${label}: ${value}</div>`).join("");
-
     const unused = unusedPhotos();
+    const entryCount = document.getElementById("entryCount");
+    if (entryCount) entryCount.textContent = String(state.entries.length);
+    const unmatchedPanel = document.getElementById("unmatchedPanel");
+    const reviewGrid = document.getElementById("reviewGrid");
+    if (unmatchedPanel) unmatchedPanel.hidden = unused.length === 0;
+    if (reviewGrid) reviewGrid.classList.toggle("entries-only", unused.length === 0);
     els.entryList.innerHTML = state.entries.map((entry) => {
       const photo = photoById(state.assignments.get(entry.id));
-      const options = [`<option value="">Unassigned</option>`]
-        .concat(photo ? [`<option value="${photo.id}" selected>${escapeHtml(photo.name)}</option>`] : [])
-        .concat(unused.map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`))
-        .join("");
       const logo = agentLogoSrc(entry.agent);
       return `<article class="entry-row ${photo ? "ok" : "missing"}">
         ${photo ? `<img src="${photo.url}" alt="">` : `<div class="thumb-fallback"></div>`}
@@ -522,7 +482,7 @@
           <strong>${escapeHtml(entry.name)}</strong>
           <span>Entry ${escapeHtml(entry.entryNo)} · ${escapeHtml(entry.platform)} · ${escapeHtml(entry.agent)}</span>
         </div>
-        <select data-entry="${entry.id}" aria-label="Photo for ${escapeHtml(entry.name)} entry ${escapeHtml(entry.entryNo)}">${options}</select>
+        <span class="matched-name">${photo ? escapeHtml(photo.name) : ""}</span>
       </article>`;
     }).join("") || `<p>Drop the CSV to see entries.</p>`;
 
@@ -532,25 +492,12 @@
         <strong>${escapeHtml(photo.name)}</strong>
         <span>${photo.parsed ? "No matching entry" : "Name not recognised"}</span>
       </div>
-    </article>`).join("") || `<p>Every photo is matched.</p>`;
+    </article>`).join("");
 
     const ready = matched.length > 0;
     els.practiceBtn.disabled = !ready || state.drawing;
     els.liveBtn.disabled = !ready || state.drawing || state.liveLocked;
-    els.entryList.querySelectorAll("select").forEach((select) => {
-      select.addEventListener("change", () => {
-        const entryId = select.getAttribute("data-entry");
-        const photoId = select.value;
-        if (!photoId) state.assignments.delete(entryId);
-        else {
-          for (const [otherId, assigned] of state.assignments.entries()) {
-            if (assigned === photoId) state.assignments.delete(otherId);
-          }
-          state.assignments.set(entryId, photoId);
-        }
-        renderReview();
-      });
-    });
+    syncStartFades();
   }
 
   function escapeHtml(value) {
@@ -595,6 +542,7 @@
     if (csv) {
       const text = await csv.text();
       state.entries = entriesFromCsv(text);
+      state.stayOnLoad = false;
     }
     const images = list.filter((file) => file !== csv && (IMAGE_EXT.test(file.name) || String(file.type || "").startsWith("image/")));
     if (images.length) addPhotos(images);
@@ -625,99 +573,358 @@
     return copy;
   }
 
-  function ensureAudio() {
-    if (!state.audio) {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (Ctx) state.audio = new Ctx();
-    }
-    if (state.audio && state.audio.state === "suspended") state.audio.resume();
-  }
-
-  function tick(slow) {
-    if (state.muted || !state.audio) return;
-    const now = state.audio.currentTime;
-    const osc = state.audio.createOscillator();
-    const gain = state.audio.createGain();
-    osc.type = "triangle";
-    osc.frequency.value = slow ? 420 : 680;
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.05, now + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + (slow ? 0.16 : 0.07));
-    osc.connect(gain).connect(state.audio.destination);
-    osc.start(now);
-    osc.stop(now + 0.18);
-  }
-
-  const FADE_SPOTS = [
-    { left: "3%", top: "16%" },
-    { left: "76%", top: "14%" },
-    { left: "6%", top: "62%" },
-    { left: "74%", top: "64%" },
-    { left: "38%", top: "8%" },
-    { left: "40%", top: "72%" },
-    { left: "18%", top: "38%" },
-    { left: "68%", top: "40%" },
-  ];
+  const FADE_TARGET = 20;
 
   function stopFades() {
     clearTimeout(state.fadeTimer);
     state.fadeTimer = 0;
-    els.backdrop.innerHTML = "";
+    if (els.backdrop) els.backdrop.innerHTML = "";
   }
 
   function nextFadePhoto(pool) {
-    if (!state.fadeQueue.length) {
-      state.fadeQueue = shuffle(pool);
-    }
+    if (!state.fadeQueue.length) state.fadeQueue = shuffle(pool);
     return state.fadeQueue.shift();
   }
 
-  function spawnFade(pool, slot) {
-    if (!pool.length || els.stage.hidden) return;
+  function fadeSpot(size) {
+    const placed = [...els.backdrop.querySelectorAll(".fade-photo")].map((img) => ({
+      left: parseFloat(img.style.left) || 0,
+      top: parseFloat(img.style.top) || 0,
+    }));
+    const width = els.backdrop.clientWidth || window.innerWidth;
+    const height = els.backdrop.clientHeight || window.innerHeight;
+    const photoW = size + 68;
+    const photoH = Math.min(height * 0.26, size * 1.35) + 68;
+    const maxLeft = Math.max(0, ((width - photoW) / width) * 100);
+    const maxTop = Math.max(0, ((height - photoH) / height) * 100);
+    for (let attempt = 0; attempt < 64; attempt += 1) {
+      const edge = attempt < 28 && Math.random() < 0.55;
+      let left = Math.random() * maxLeft;
+      let top = Math.random() * maxTop;
+      if (edge) {
+        const side = Math.floor(Math.random() * 4);
+        if (side === 0) left = Math.random() * Math.min(4, maxLeft);
+        else if (side === 1) left = Math.max(0, maxLeft - Math.random() * 4);
+        else if (side === 2) top = Math.random() * Math.min(4, maxTop);
+        else top = Math.max(0, maxTop - Math.random() * 4);
+      }
+      const clear = placed.every((spot) => Math.hypot(spot.left - left, spot.top - top) > 18);
+      if (clear) return { left, top };
+    }
+    return null;
+  }
+
+  function spawnFade() {
+    const pool = matchedEntries();
+    if (!pool.length || els.reviewPage.hidden || !els.stage.hidden) return;
     const entry = nextFadePhoto(pool);
-    if (!entry) return;
+    if (!entry || !entry.photo) return;
     state.fadeShown.add(entry.id);
     const img = document.createElement("img");
     img.className = "fade-photo";
     img.src = entry.photo.url;
     img.alt = "";
-    const spot = FADE_SPOTS[slot % FADE_SPOTS.length];
-    img.style.left = spot.left;
-    img.style.top = spot.top;
+    const size = 96 + Math.round(Math.random() * 120);
+    const spot = fadeSpot(size);
+    if (!spot) return;
+    img.style.left = `${spot.left}%`;
+    img.style.top = `${spot.top}%`;
+    img.style.width = `${size}px`;
+    img.style.setProperty("--tilt", `${(-8 + Math.random() * 16).toFixed(1)}deg`);
     els.backdrop.appendChild(img);
     requestAnimationFrame(() => img.classList.add("show"));
-    setTimeout(() => img.classList.add("pulse"), 700);
-    setTimeout(() => img.classList.remove("pulse"), 1200);
-    setTimeout(() => img.classList.add("pulse"), 1600);
+    const pulseAt = 500 + Math.round(Math.random() * 400);
+    setTimeout(() => img.classList.add("pulse"), pulseAt);
+    setTimeout(() => img.classList.remove("pulse"), pulseAt + 480);
+    setTimeout(() => img.classList.add("pulse"), pulseAt + 900);
+    const life = 4200 + Math.round(Math.random() * 2800);
     setTimeout(() => {
       img.classList.remove("show", "pulse");
-      setTimeout(() => img.remove(), 750);
-    }, 2100);
+      setTimeout(() => img.remove(), 800);
+    }, life);
   }
 
-  function startFades(pool) {
+  function startFades() {
     stopFades();
+    const pool = matchedEntries();
+    if (!pool.length || els.reviewPage.hidden || !els.stage.hidden) return;
     state.fadeQueue = shuffle(pool);
     state.fadeShown = new Set();
-    let slot = 0;
     const loop = () => {
-      if (els.stage.hidden) return;
-      const visible = els.backdrop.querySelectorAll(".fade-photo").length;
-      if (visible < 2) spawnFade(pool, slot);
-      slot += 1;
-      if (visible < 1) spawnFade(pool, slot + 3);
-      state.fadeTimer = setTimeout(loop, 780);
+      if (els.reviewPage.hidden || !els.stage.hidden) {
+        state.fadeTimer = 0;
+        return;
+      }
+      const visible = els.backdrop.querySelectorAll(".fade-photo.show").length;
+      const room = Math.max(0, FADE_TARGET - visible);
+      const batch = Math.min(room, visible < 12 ? 3 : 2);
+      for (let i = 0; i < batch; i += 1) spawnFade();
+      state.fadeTimer = setTimeout(loop, 380);
     };
     loop();
   }
 
-  function showEntry(entry, index, total) {
-    els.rollPhoto.src = entry.photo.url;
+  function syncStartFades() {
+    if (els.reviewPage.hidden || !els.stage.hidden) return;
+    if (!matchedEntries().length) {
+      stopFades();
+      return;
+    }
+    if (!state.fadeTimer) startFades();
+  }
+
+  function carouselOffset(index) {
+    if (state.carouselOffsets && Number.isFinite(state.carouselOffsets[index])) {
+      return state.carouselOffsets[index];
+    }
+    const card = els.carouselTrack.children[index] || els.carouselTrack.children[0];
+    if (!card) return 0;
+    return (els.carouselViewport.clientWidth / 2) - (card.offsetLeft + card.offsetWidth / 2);
+  }
+
+  function cacheCarouselMetrics() {
+    const cards = [...els.carouselTrack.children];
+    const center = els.carouselViewport.clientWidth / 2;
+    state.carouselCards = cards;
+    state.carouselOffsets = cards.map((card) => center - (card.offsetLeft + card.offsetWidth / 2));
+    state.carouselFocus = -1;
+  }
+
+  function setCarouselX(x) {
+    els.carouselTrack.style.transform = `translate3d(${x}px, 0, 0)`;
+  }
+
+  function focusCarousel(index) {
+    const cards = state.carouselCards || [...els.carouselTrack.children];
+    if (index === state.carouselFocus) return;
+    if (cards[state.carouselFocus]) cards[state.carouselFocus].classList.remove("is-center");
+    if (cards[index]) cards[index].classList.add("is-center");
+    state.carouselFocus = index;
+    els.rollCard.dataset.carouselIndex = String(index);
+  }
+
+  function focusCarouselByPosition(x) {
+    const offsets = state.carouselOffsets || [];
+    if (!offsets.length) return 0;
+    let nearest = 0;
+    let nearestDist = Infinity;
+    for (let i = 0; i < offsets.length; i += 1) {
+      const dist = Math.abs(x - offsets[i]);
+      if (dist < nearestDist) {
+        nearest = i;
+        nearestDist = dist;
+      }
+    }
+    focusCarousel(nearest);
+    return nearest;
+  }
+
+  function buildCarousel(sequence) {
+    els.carouselTrack.innerHTML = sequence.map((entry) => {
+      const logo = agentLogoSrc(entry.agent);
+      return `<article class="carousel-card" data-entry-id="${escapeHtml(entry.id)}">
+        <img class="carousel-photo" src="${entry.photo.url}" alt="">
+        <strong>${escapeHtml(entry.name)}</strong>
+        <span>Entry ${escapeHtml(entry.entryNo)} · ${escapeHtml(entry.platform)}</span>
+        ${logo ? `<img class="carousel-agent" src="${logo}" alt="${escapeHtml(entry.agent)}">` : ""}
+      </article>`;
+    }).join("");
+    els.carouselTrack.style.transition = "none";
+    cacheCarouselMetrics();
+    setCarouselX(carouselOffset(0));
+    focusCarousel(0);
+  }
+
+  function moveCarousel(index, duration) {
+    els.carouselTrack.style.transition = duration > 0
+      ? `transform ${Math.max(80, duration)}ms linear`
+      : "none";
+    setCarouselX(carouselOffset(index));
+    focusCarousel(index);
+  }
+
+  function showEntry(entry, index, total, duration, label) {
+    if (duration > 0) moveCarousel(index, duration);
+    else focusCarousel(index);
     els.rollName.textContent = entry.name;
     els.rollMeta.textContent = `Entry ${entry.entryNo} · ${entry.agent} · ${entry.platform}`;
     setAgentBadge(els.rollAgent, els.rollAgentName, entry.agent);
-    els.rollProgress.textContent = `Entry ${index + 1} of ${total}`;
+    els.rollProgress.textContent = label || `Entry ${index + 1} of ${total}`;
     els.rollCard.dataset.entryId = entry.id;
+  }
+
+  function alignWinner(index) {
+    const card = els.carouselTrack.children[index];
+    const photo = card && card.querySelector(".carousel-photo");
+    const arrow = els.carouselViewport.parentElement.querySelector(".carousel-caret");
+    if (!photo || !arrow) return;
+    const photoBox = photo.getBoundingClientRect();
+    const arrowBox = arrow.getBoundingClientRect();
+    const photoCenter = photoBox.left + photoBox.width / 2;
+    const arrowCenter = arrowBox.left + arrowBox.width / 2;
+    const current = new DOMMatrixReadOnly(getComputedStyle(els.carouselTrack).transform).m41;
+    setCarouselX(current + (arrowCenter - photoCenter));
+    const aligned = photo.getBoundingClientRect();
+    els.stage.dataset.rollAlign = String(Math.round((aligned.left + aligned.width / 2) - arrowCenter));
+  }
+
+  function playCarousel(sequence, durationMs) {
+    return new Promise((resolve) => {
+      cancelAnimationFrame(state.carouselRaf);
+      cacheCarouselMetrics();
+      const last = sequence.length - 1;
+      const seen = new Set();
+      const started = performance.now();
+      let shown = -1;
+      const startX = state.carouselOffsets[0] || 0;
+      const endX = state.carouselOffsets[Math.max(0, last)] || 0;
+      let finished = false;
+      state.abortCarousel = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(state.carouselTimer);
+        cancelAnimationFrame(state.carouselRaf);
+        state.carouselRaf = 0;
+        state.abortCarousel = null;
+        resolve({ seen, elapsed: performance.now() - started, cancelled: true });
+      };
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        state.abortCarousel = null;
+        clearTimeout(state.carouselTimer);
+        cancelAnimationFrame(state.carouselRaf);
+        setCarouselX(endX);
+        if (last >= 0) {
+          focusCarousel(last);
+          showEntry(sequence[last], last, sequence.length, 0, "Drawing");
+          seen.add(sequence[last].id);
+          alignWinner(last);
+        }
+        state.carouselRaf = 0;
+        resolve({ seen, elapsed: performance.now() - started });
+      };
+      state.carouselTimer = setTimeout(finish, durationMs);
+      const frame = (now) => {
+        if (finished) return;
+        const elapsed = now - started;
+        const t = Math.min(1, elapsed / Math.max(durationMs, 1));
+        const eased = last > 0 ? 1 - Math.pow(1 - t, 3) : 1;
+        const x = startX + (endX - startX) * eased;
+        if (elapsed >= durationMs || last < 1) {
+          finish();
+          return;
+        }
+        setCarouselX(x);
+        const nearest = Math.min(last, focusCarouselByPosition(x));
+        if (nearest !== shown && sequence[nearest]) {
+          shown = nearest;
+          showEntry(sequence[nearest], nearest, sequence.length, 0, "Drawing");
+          seen.add(sequence[nearest].id);
+        }
+        state.carouselRaf = requestAnimationFrame(frame);
+      };
+      setCarouselX(startX);
+      focusCarousel(0);
+      if (sequence[0]) {
+        showEntry(sequence[0], 0, sequence.length, 0, "Drawing");
+        seen.add(sequence[0].id);
+      }
+      shown = 0;
+      state.carouselRaf = requestAnimationFrame(frame);
+    });
+  }
+
+  function crawlNearNext(last) {
+    return new Promise((resolve) => {
+      const from = state.carouselOffsets[last];
+      const next = state.carouselOffsets[last + 1];
+      if (!Number.isFinite(from) || !Number.isFinite(next)) {
+        resolve();
+        return;
+      }
+      const gap = next - from;
+      const target = next - Math.sign(gap || -1) * 40;
+      const started = performance.now();
+      const outMs = 2400;
+      const holdMs = 900;
+      const backMs = 1200;
+      const frame = (now) => {
+        const elapsed = now - started;
+        let x = from;
+        if (elapsed < outMs) {
+          const t = elapsed / outMs;
+          const eased = 1 - Math.pow(1 - t, 3);
+          x = from + (target - from) * eased;
+        } else if (elapsed < outMs + holdMs) {
+          x = target;
+        } else if (elapsed < outMs + holdMs + backMs) {
+          const t = (elapsed - outMs - holdMs) / backMs;
+          const eased = 1 - Math.pow(1 - t, 3);
+          x = target + (from - target) * eased;
+        } else {
+          setCarouselX(from);
+          focusCarousel(last);
+          resolve();
+          return;
+        }
+        setCarouselX(x);
+        focusCarouselByPosition(x);
+        state.carouselRaf = requestAnimationFrame(frame);
+      };
+      state.carouselRaf = requestAnimationFrame(frame);
+    });
+  }
+
+  function appendCarouselFollower(entry) {
+    const source = els.carouselTrack.children[0];
+    if (!source || !entry) return;
+    const clone = source.cloneNode(true);
+    clone.classList.remove("is-center");
+    const photo = clone.querySelector(".carousel-photo");
+    if (photo && entry.photo) photo.src = entry.photo.url;
+    const name = clone.querySelector("strong");
+    if (name) name.textContent = entry.name;
+    els.carouselTrack.appendChild(clone);
+    cacheCarouselMetrics();
+    focusCarousel(0);
+  }
+
+  function spinDurationMs() {
+    const seconds = Number(els.spinDuration && els.spinDuration.value);
+    const safe = Number.isFinite(seconds) ? seconds : 24;
+    return Math.round(Math.min(180, Math.max(6, safe)) * 1000);
+  }
+
+  function buildSpin(pool, winner, durationMs) {
+    const order = shuffle(pool);
+    const winnerIndex = Math.max(0, order.findIndex((entry) => entry.id === winner.id));
+    const readableHold = 280;
+    const passes = 1;
+    const sequence = order.filter((entry) => entry.id !== winner.id);
+    sequence.push(winner);
+    const readableMs = sequence.length * readableHold;
+    const spinMs = Math.max(durationMs, readableMs);
+    const weights = sequence.map((_, index) => {
+      const t = index / Math.max(sequence.length - 1, 1);
+      return t > 0.82 ? 1 + ((t - 0.82) / 0.18) * 4 : 1;
+    });
+    const weightSum = weights.reduce((sum, weight) => sum + weight, 0);
+    const delays = weights.map((weight, index) => {
+      const delay = Math.max(readableHold, (weight / weightSum) * spinMs);
+      const t = index / Math.max(sequence.length - 1, 1);
+      if (t < 0.7) return delay;
+      const u = (t - 0.7) / 0.3;
+      return delay * (1 + u * u * 7);
+    });
+    return {
+      order,
+      sequence,
+      delays,
+      passes,
+      winnerIndex,
+      spinMs,
+    };
   }
 
   function rollDelay(index, total) {
@@ -784,6 +991,7 @@
   function showWinner(entry) {
     els.rollCard.hidden = true;
     els.winnerCard.hidden = false;
+    els.stage.classList.add("showing-winner");
     els.winnerPhoto.src = entry.photo.url;
     els.winnerName.textContent = entry.name;
     els.winnerMeta.textContent = `Entry ${entry.entryNo} · ${entry.agent} · ${entry.platform}`;
@@ -791,6 +999,7 @@
     const henryGraham = agentLogo(entry.agent)?.file === "henry-graham-estate-agents.jpg"
       || agentKey(entry.agent).includes("henry graham");
     els.winnerBonus.hidden = !henryGraham;
+    els.winnerCard.classList.toggle("has-bonus", henryGraham);
     els.winnerCard.dataset.entryId = entry.id;
     els.winnerCard.dataset.bonus = henryGraham ? "200" : "";
     startConfetti();
@@ -809,67 +1018,87 @@
 
     state.drawing = true;
     state.practice = practice;
-    ensureAudio();
+    const drawId = ++state.drawId;
+    const cancelled = () => state.drawId !== drawId;
     renderReview();
 
     els.setup.hidden = true;
+    els.reviewPage.hidden = true;
     els.stage.hidden = false;
     els.modeBadge.hidden = !practice;
     els.exitBtn.hidden = false;
     els.titleBeat.hidden = false;
     els.rollCard.hidden = true;
     els.winnerCard.hidden = true;
+    els.stage.classList.remove("showing-winner");
     els.countdown.hidden = true;
     stopConfetti();
-    startFades(pool);
+    stopFades();
 
     const winner = pool[randomIndex(pool.length)];
-    const sequence = shuffle(pool.filter((entry) => entry.id !== winner.id));
-    sequence.push(winner);
+    const durationMs = spinDurationMs();
+    const spin = buildSpin(pool, winner, durationMs);
+    const sequence = spin.sequence;
 
     els.titleCount.textContent = `${pool.length} entries in the draw`;
     await sleep(1800);
+    if (cancelled()) return;
     els.countdown.hidden = false;
     for (const n of ["3", "2", "1"]) {
+      if (cancelled()) return;
       els.countdown.textContent = n;
-      tick(true);
       await sleep(850);
     }
-    els.countdown.textContent = "Draw";
+    if (cancelled()) return;
+    els.countdown.textContent = "GO!";
     await sleep(700);
+    if (cancelled()) return;
     els.titleBeat.hidden = true;
     els.rollCard.hidden = false;
+    buildCarousel(sequence);
+    appendCarouselFollower(sequence[0]);
+    await sleep(40);
+    if (cancelled()) return;
 
-    const seen = new Set();
-    for (let i = 0; i < sequence.length; i += 1) {
-      showEntry(sequence[i], i, sequence.length);
-      seen.add(sequence[i].id);
-      const remaining = sequence.length - i;
-      tick(remaining <= 14);
-      const delay = rollDelay(i, sequence.length);
-      if (remaining <= 6 && remaining > 1) await sleep(delay + 280);
-      else await sleep(delay);
-    }
+    const spinStarted = performance.now();
+    const played = await playCarousel(sequence, durationMs);
+    if (cancelled() || played.cancelled) return;
+    const seen = played.seen;
 
     els.stage.dataset.rollSeen = String(seen.size);
-    els.stage.dataset.rollTotal = String(sequence.length);
-    await sleep(700);
+    els.stage.dataset.rollTotal = String(pool.length);
+    els.stage.dataset.rollPasses = String(spin.passes);
+    els.stage.dataset.rollMs = String(Math.round(performance.now() - spinStarted));
+    els.stage.dataset.rollDuration = String(durationMs);
+    els.stage.dataset.rollWinner = winner.id;
+    els.stage.dataset.rollLanded = sequence[sequence.length - 1].id;
     showWinner(winner);
     if (!practice) {
       state.liveLocked = true;
       els.exitBtn.hidden = true;
     }
-    state.drawing = false;
-    renderReview();
+    if (state.drawId === drawId) {
+      state.drawing = false;
+      renderReview();
+    }
   }
 
   function leaveStage() {
-    if (state.drawing) return;
-    if (state.liveLocked && !state.practice) return;
+    if (state.liveLocked && !state.practice && !state.drawing) return;
+    state.drawId += 1;
+    state.drawing = false;
+    if (typeof state.abortCarousel === "function") state.abortCarousel();
+    clearTimeout(state.carouselTimer);
+    cancelAnimationFrame(state.carouselRaf);
+    state.carouselRaf = 0;
     stopFades();
     stopConfetti();
     els.stage.hidden = true;
-    els.setup.hidden = false;
+    els.stage.classList.remove("showing-winner");
+    els.setup.hidden = true;
+    els.reviewPage.hidden = false;
+    renderReview();
+    startFades();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
 
@@ -908,22 +1137,63 @@
     addPhotos(els.folderInput.files);
     els.folderInput.value = "";
   });
+  if (els.reviewPhotoInput) {
+    els.reviewPhotoInput.addEventListener("change", () => {
+      addPhotos(els.reviewPhotoInput.files);
+      els.reviewPhotoInput.value = "";
+    });
+  }
+  if (els.reviewFolderInput) {
+    els.reviewFolderInput.addEventListener("change", () => {
+      addPhotos(els.reviewFolderInput.files);
+      els.reviewFolderInput.value = "";
+    });
+  }
+  els.backLoadBtn.addEventListener("click", () => {
+    state.stayOnLoad = true;
+    stopFades();
+    els.reviewPage.hidden = true;
+    els.setup.hidden = false;
+  });
+  els.reviewPage.addEventListener("dragover", (event) => event.preventDefault());
+  els.reviewPage.addEventListener("drop", async (event) => {
+    event.preventDefault();
+    try {
+      await ingestFiles(await readDroppedFiles(event.dataTransfer));
+    } catch (error) {
+      els.loadStatus.textContent = error.message || "Could not read those files.";
+    }
+  });
+
+  const savedSpin = Number(localStorage.getItem("homesni-spin-seconds"));
+  if (els.spinDuration && Number.isFinite(savedSpin) && savedSpin >= 6) {
+    els.spinDuration.value = String(Math.min(180, savedSpin));
+  }
+  if (els.spinDuration) {
+    els.spinDuration.addEventListener("change", () => {
+      const ms = spinDurationMs();
+      els.spinDuration.value = String(Math.round(ms / 1000));
+      localStorage.setItem("homesni-spin-seconds", els.spinDuration.value);
+    });
+  }
 
   els.practiceBtn.addEventListener("click", () => runDraw(true));
   els.liveBtn.addEventListener("click", () => runDraw(false));
   els.exitBtn.addEventListener("click", leaveStage);
-  els.muteBtn.addEventListener("click", () => {
-    state.muted = !state.muted;
-    els.muteBtn.textContent = state.muted ? "Sound off" : "Sound on";
-  });
   window.addEventListener("resize", () => {
     if (!els.winnerCard.hidden) resizeConfetti();
+    if (!els.rollCard.hidden) {
+      const index = Number(els.rollCard.dataset.carouselIndex || 0);
+      cacheCarouselMetrics();
+      moveCarousel(index, 0);
+    }
   });
 
   const layoutDefaults = { logoX: 11, logoY: 4, titleX: 0, titleY: 0 };
   const brandCopy = document.querySelector(".brand-copy");
   document.querySelectorAll(".logo").forEach((logo) => {
-    logo.style.transform = `translate(${layoutDefaults.logoX}px, ${layoutDefaults.logoY}px)`;
+    const logoX = logo.closest("#setup") ? layoutDefaults.logoX - 5 : layoutDefaults.logoX;
+    logo.style.transform = `translate(${logoX}px, ${layoutDefaults.logoY}px)`;
   });
   brandCopy.style.transform = `translate(${layoutDefaults.titleX}px, ${layoutDefaults.titleY}px)`;
   els.titleBeat.style.transform = `translate(${layoutDefaults.titleX}px, ${layoutDefaults.titleY}px)`;

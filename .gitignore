@@ -10,6 +10,7 @@
 !assets/agents/*.jpeg
 !assets/agents/*.png
 !assets/agents/*.webp
+!assets/samples/*.jpg
 photos/
 entries/
 .DS_Store

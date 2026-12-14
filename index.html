@@ -4,11 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>HomesNI Christmas Prize Draw</title>
-  <link rel="icon" href="assets/homesni-logo-landscape.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=pad2">
 </head>
 <body>
   <div id="setup" class="setup">
@@ -40,21 +43,36 @@
         </div>
         <p id="loadStatus" class="status">Waiting for the CSV and photos.</p>
       </section>
+    </main>
+  </div>
 
-      <section id="review" class="review" hidden>
-        <div class="stats" id="stats"></div>
-        <p id="sampleNote" class="sample-note" hidden>Sample photos are standing in for the entry photos.</p>
-        <div id="agentGallery" class="agent-gallery" hidden></div>
+  <div id="reviewPage" class="review-page" hidden>
+    <div id="backdrop" class="backdrop" aria-hidden="true"></div>
+    <header class="topbar">
+      <img class="logo" src="assets/homesni-logo-landscape.svg" alt="HomesNI" draggable="false">
+      <div class="brand-copy">
+        <p class="eyebrow">Christmas Prize Draw</p>
+        <h1>Win £1,000 in cash</h1>
+      </div>
+    </header>
+    <main class="setup-main">
+      <section id="review" class="review">
         <div class="review-actions">
+          <label class="duration-field" for="spinDuration">
+            Spin duration
+            <input id="spinDuration" type="number" min="6" max="180" step="1" value="24">
+            seconds
+          </label>
           <button id="practiceBtn" class="btn btn-ghost" type="button" disabled>Practice draw</button>
           <button id="liveBtn" class="btn btn-primary" type="button" disabled>Start the draw</button>
+          <button id="backLoadBtn" class="btn btn-ghost" type="button">Back to load</button>
         </div>
-        <div class="review-grid">
+        <div class="review-grid" id="reviewGrid">
           <div>
-            <h3>Entries</h3>
+            <h3><span id="entryCount"></span> entries</h3>
             <div id="entryList" class="entry-list"></div>
           </div>
-          <div>
+          <div id="unmatchedPanel" hidden>
             <h3>Unmatched photos</h3>
             <div id="unusedList" class="unused-list"></div>
           </div>
@@ -64,18 +82,19 @@
   </div>
 
   <div id="stage" class="stage" hidden>
-    <div id="backdrop" class="backdrop" aria-hidden="true"></div>
     <div class="stage-chrome">
-      <img class="logo" src="assets/homesni-logo-landscape.svg" alt="HomesNI" draggable="false">
+      <div class="stage-brand">
+        <img class="logo" src="assets/homesni-logo-landscape.svg" alt="HomesNI" draggable="false">
+        <p class="stage-prize-name">Christmas Prize Draw</p>
+      </div>
       <div class="stage-tools">
         <span id="modeBadge" class="mode-badge" hidden>Practice</span>
-        <button id="muteBtn" class="btn btn-ghost btn-small" type="button">Sound on</button>
         <button id="exitBtn" class="btn btn-ghost btn-small" type="button">Back to entries</button>
       </div>
     </div>
 
     <div id="titleBeat" class="title-beat">
-      <p class="eyebrow">HomesNI Christmas Prize Draw</p>
+      <p class="eyebrow">Christmas Prize Draw</p>
       <h2>£1,000 in cash</h2>
       <p id="titleCount" class="title-count"></p>
       <div id="countdown" class="countdown" hidden></div>
@@ -83,8 +102,11 @@
 
     <div id="rollCard" class="roll-card" hidden>
       <p id="rollProgress" class="roll-progress"></p>
-      <div class="photo-frame">
-        <img id="rollPhoto" alt="">
+      <div class="carousel-shell">
+        <div class="carousel-caret" aria-hidden="true"></div>
+        <div id="carouselViewport" class="carousel-viewport">
+          <div id="carouselTrack" class="carousel-track"></div>
+        </div>
       </div>
       <div class="draw-copy">
         <h2 id="rollName"></h2>
@@ -97,7 +119,7 @@
     </div>
 
     <div id="winnerCard" class="winner-card" hidden>
-      <p class="eyebrow">And the winner is</p>
+      <p class="eyebrow">And the winner is...</p>
       <div class="photo-frame winner-frame">
         <img id="winnerPhoto" alt="">
       </div>
@@ -108,8 +130,8 @@
           <img id="winnerAgent" alt="">
           <span id="winnerAgentName"></span>
         </div>
-        <p id="winnerBonus" class="bonus-line" hidden>Additional +£200</p>
-        <p class="prize-line">£1,000 Christmas Prize Draw</p>
+        <p class="prize-line">CONGRATS! YOU HAVE WON £1,000!</p>
+        <p id="winnerBonus" class="bonus-line" hidden>AND AN ADDITIONAL £200 FROM HENRY GRAHAM ESTATE AGENTS!</p>
       </div>
     </div>
 
