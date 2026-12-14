@@ -529,7 +529,7 @@
 
   function startConfetti() {
     resizeConfetti();
-    const colors = ["#ffffff", "#f4f8ff", "#d6e6ff", "#1f50b3", "#0064e0", "#4f94e9", "#163b9c"];
+    const colors = ["#FFFFFF", "#FFFFFF", "#2865E1", "#2865E1", "#091453"];
     state.confettiParts = Array.from({ length: 180 }, () => ({
       x: Math.random() * els.confetti.width,
       y: Math.random() * -els.confetti.height,

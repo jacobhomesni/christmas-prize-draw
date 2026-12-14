@@ -1,14 +1,12 @@
 :root {
-  --blue: #1f50b3;
-  --blue-deep: #163b9c;
-  --blue-dark: #0e245f;
-  --blue-bright: #0064e0;
-  --blue-soft: #4f94e9;
-  --white: #ffffff;
-  --ink: #191a1a;
-  --muted: #6b6964;
-  --line: #d7e3f7;
-  --bg: #f4f7fc;
+  --navy: #091453;
+  --blue: #2865E1;
+  --white: #FFFFFF;
+  --gray: #A8A8A8;
+  --ink: #091453;
+  --muted: #A8A8A8;
+  --line: #A8A8A8;
+  --bg: #FFFFFF;
 }
 
 * { box-sizing: border-box; }
@@ -31,7 +29,7 @@ button, label, input, select { font: inherit; }
 
 .topbar {
   padding: 22px 28px;
-  background: linear-gradient(120deg, var(--blue-dark), var(--blue) 55%, var(--blue-bright));
+  background: linear-gradient(120deg, var(--navy), var(--blue));
   color: var(--white);
 }
 
@@ -62,23 +60,22 @@ h1, h2, h3 { margin: 0; }
   background: var(--white);
   border: 1px solid var(--line);
   border-radius: 22px;
-  box-shadow: 0 16px 40px rgba(22, 59, 156, 0.08);
+  box-shadow: 0 16px 40px rgba(9, 20, 83, 0.08);
 }
 
 .drop-card {
   padding: 32px;
-  border: 2px dashed #b7c9ee;
+  border: 2px dashed var(--gray);
   text-align: center;
 }
 
 .drop-card.dragover {
   border-color: var(--blue);
-  background: #f3f7ff;
+  background: #FFFFFF;
 }
 
-.drop-card h2 { font-size: 28px; color: var(--blue-deep); }
+.drop-card h2 { font-size: 28px; color: var(--navy); }
 .drop-card p { color: var(--muted); }
-.hint { font-size: 14px; }
 
 .drop-actions, .review-actions, .stage-tools {
   display: flex;
@@ -98,8 +95,9 @@ h1, h2, h3 { margin: 0; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .btn-light {
-  background: #eaf1ff;
-  color: var(--blue-deep);
+  background: #FFFFFF;
+  color: var(--navy);
+  border: 1px solid var(--gray);
 }
 
 .btn-primary {
@@ -108,17 +106,17 @@ h1, h2, h3 { margin: 0; }
   min-width: 180px;
 }
 
-.btn-primary:hover:not(:disabled) { background: var(--blue-deep); }
+.btn-primary:hover:not(:disabled) { background: var(--navy); }
 
 .btn-ghost {
   background: transparent;
-  color: var(--blue-deep);
-  border: 1px solid #c5d4f2;
+  color: var(--navy);
+  border: 1px solid var(--gray);
 }
 
 .btn-small { padding: 8px 12px; font-size: 13px; }
 
-.status { margin: 16px 0 0; font-weight: 600; color: var(--blue-deep); }
+.status { margin: 16px 0 0; font-weight: 600; color: var(--navy); }
 
 .review { margin-top: 18px; padding: 22px; }
 
@@ -130,8 +128,9 @@ h1, h2, h3 { margin: 0; }
 }
 
 .stat {
-  background: #eef4ff;
-  color: var(--blue-deep);
+  background: #FFFFFF;
+  color: var(--navy);
+  border: 1px solid var(--gray);
   border-radius: 14px;
   padding: 10px 14px;
   font-weight: 700;
@@ -169,7 +168,7 @@ h1, h2, h3 { margin: 0; }
   height: 64px;
   object-fit: cover;
   border-radius: 10px;
-  background: #e7eefb;
+  background: #A8A8A8;
 }
 
 .entry-row strong, .unused-row strong { display: block; }
@@ -182,8 +181,8 @@ h1, h2, h3 { margin: 0; }
   padding: 8px;
 }
 
-.missing { border-color: #f0c36a; background: #fffaf0; }
-.ok { background: #f7fbff; }
+.missing { border-color: var(--gray); background: #FFFFFF; }
+.ok { background: #FFFFFF; }
 
 .stage {
   position: fixed;
@@ -191,9 +190,9 @@ h1, h2, h3 { margin: 0; }
   overflow: hidden;
   color: var(--white);
   background:
-    radial-gradient(circle at 20% 20%, rgba(79, 148, 233, 0.35), transparent 32%),
-    radial-gradient(circle at 80% 80%, rgba(0, 100, 224, 0.28), transparent 34%),
-    linear-gradient(160deg, #08183f, var(--blue-dark) 42%, #0b2d78);
+    radial-gradient(circle at 20% 20%, rgba(40, 101, 225, 0.38), transparent 32%),
+    radial-gradient(circle at 80% 80%, rgba(40, 101, 225, 0.28), transparent 34%),
+    linear-gradient(160deg, #091453, #091453 42%, #2865E1);
 }
 
 .backdrop {
@@ -303,7 +302,7 @@ h1, h2, h3 { margin: 0; }
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: rgba(8, 24, 63, 0.45);
+  background: rgba(9, 20, 83, 0.45);
   display: block;
 }
 
@@ -311,7 +310,7 @@ h1, h2, h3 { margin: 0; }
 .roll-card p, .winner-card p { margin: 6px 0 0; font-size: 18px; }
 
 .winner-card { margin-top: 1vh; }
-.winner-frame { border-color: #ffffff; box-shadow: 0 0 0 8px rgba(79, 148, 233, 0.35), 0 24px 60px rgba(0, 0, 0, 0.35); }
+.winner-frame { border-color: #FFFFFF; box-shadow: 0 0 0 8px rgba(40, 101, 225, 0.45), 0 24px 60px rgba(9, 20, 83, 0.35); }
 .prize-line { font-weight: 800; letter-spacing: 0.04em; }
 
 .confetti {
