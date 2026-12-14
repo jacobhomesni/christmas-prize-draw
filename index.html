@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>HomesNI Christmas Prize Draw</title>
-  <link rel="icon" href="assets/homesni-logo.png">
+  <link rel="icon" href="assets/homesni-logo-landscape.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -13,17 +13,29 @@
 <body>
   <div id="setup" class="setup">
     <header class="topbar">
-      <img class="logo" src="assets/homesni-logo.png" alt="HomesNI">
-      <div>
+      <img class="logo" src="assets/homesni-logo-landscape.svg" alt="HomesNI" draggable="false">
+      <div class="brand-copy">
         <p class="eyebrow">Christmas Prize Draw</p>
         <h1>Win £1,000 in cash</h1>
       </div>
+      <button id="adjustBtn" class="btn btn-light" type="button">Adjust layout</button>
     </header>
+
+    <div id="adjustPanel" class="adjust-panel" hidden>
+      <p>Drag the logo or the title. Arrow keys nudge the selected item.</p>
+      <p id="adjustReadout" class="adjust-readout">Logo 0, 0 · Title 0, 0</p>
+      <div class="adjust-actions">
+        <button id="adjustSaveBtn" class="btn btn-primary" type="button">Save position</button>
+        <button id="adjustResetBtn" class="btn btn-ghost" type="button">Reset position</button>
+        <button id="adjustDoneBtn" class="btn btn-light" type="button">Done</button>
+      </div>
+    </div>
+    <div id="centerGuide" class="center-guide" hidden></div>
 
     <main class="setup-main">
       <section class="drop-card" id="dropZone">
         <h2>Load the entries</h2>
-        <p>Drop the competition CSV and the entry photos here. Photos stay on this computer.</p>
+        <p>Drop the competition CSV here. Sample entry photos are created until the real photos are added. Photos stay on this computer.</p>
         <div class="drop-actions">
           <label class="btn btn-light">
             Choose CSV
@@ -43,6 +55,7 @@
 
       <section id="review" class="review" hidden>
         <div class="stats" id="stats"></div>
+        <p id="sampleNote" class="sample-note" hidden>Sample photos are standing in for the entry photos.</p>
         <div id="agentGallery" class="agent-gallery" hidden></div>
         <div class="review-actions">
           <button id="practiceBtn" class="btn btn-ghost" type="button" disabled>Practice draw</button>
@@ -65,11 +78,10 @@
   <div id="stage" class="stage" hidden>
     <div id="backdrop" class="backdrop" aria-hidden="true"></div>
     <div class="stage-chrome">
-      <img class="logo" src="assets/homesni-logo.png" alt="HomesNI">
+      <img class="logo" src="assets/homesni-logo-landscape.svg" alt="HomesNI" draggable="false">
       <div class="stage-tools">
         <span id="modeBadge" class="mode-badge" hidden>Practice</span>
         <button id="muteBtn" class="btn btn-ghost btn-small" type="button">Sound on</button>
-        <button id="fullBtn" class="btn btn-ghost btn-small" type="button">Fullscreen</button>
         <button id="exitBtn" class="btn btn-ghost btn-small" type="button">Back to entries</button>
       </div>
     </div>
@@ -86,11 +98,13 @@
       <div class="photo-frame">
         <img id="rollPhoto" alt="">
       </div>
-      <h2 id="rollName"></h2>
-      <p id="rollMeta"></p>
-      <div class="agent-badge">
-        <img id="rollAgent" alt="">
-        <span id="rollAgentName"></span>
+      <div class="draw-copy">
+        <h2 id="rollName"></h2>
+        <p id="rollMeta"></p>
+        <div class="agent-badge">
+          <img id="rollAgent" alt="">
+          <span id="rollAgentName"></span>
+        </div>
       </div>
     </div>
 
@@ -99,13 +113,16 @@
       <div class="photo-frame winner-frame">
         <img id="winnerPhoto" alt="">
       </div>
-      <h2 id="winnerName"></h2>
-      <p id="winnerMeta"></p>
-      <div class="agent-badge">
-        <img id="winnerAgent" alt="">
-        <span id="winnerAgentName"></span>
+      <div class="draw-copy">
+        <h2 id="winnerName"></h2>
+        <p id="winnerMeta"></p>
+        <div class="agent-badge">
+          <img id="winnerAgent" alt="">
+          <span id="winnerAgentName"></span>
+        </div>
+        <p id="winnerBonus" class="bonus-line" hidden>Additional +£200</p>
+        <p class="prize-line">£1,000 Christmas Prize Draw</p>
       </div>
-      <p class="prize-line">£1,000 Christmas Prize Draw</p>
     </div>
 
     <canvas id="confetti" class="confetti" aria-hidden="true"></canvas>

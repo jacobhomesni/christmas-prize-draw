@@ -35,6 +35,7 @@
     loadStatus: document.getElementById("loadStatus"),
     review: document.getElementById("review"),
     stats: document.getElementById("stats"),
+    sampleNote: document.getElementById("sampleNote"),
     agentGallery: document.getElementById("agentGallery"),
     entryList: document.getElementById("entryList"),
     unusedList: document.getElementById("unusedList"),
@@ -56,11 +57,11 @@
     winnerPhoto: document.getElementById("winnerPhoto"),
     winnerName: document.getElementById("winnerName"),
     winnerMeta: document.getElementById("winnerMeta"),
+    winnerBonus: document.getElementById("winnerBonus"),
     winnerAgent: document.getElementById("winnerAgent"),
     winnerAgentName: document.getElementById("winnerAgentName"),
     modeBadge: document.getElementById("modeBadge"),
     muteBtn: document.getElementById("muteBtn"),
-    fullBtn: document.getElementById("fullBtn"),
     exitBtn: document.getElementById("exitBtn"),
     confetti: document.getElementById("confetti"),
   };
@@ -282,8 +283,127 @@
     state.photos.forEach((photo) => URL.revokeObjectURL(photo.url));
   }
 
+  function hasRealPhotos() {
+    return state.photos.some((photo) => !photo.sample);
+  }
+
+  function clearSamplePhotos() {
+    state.photos.filter((photo) => photo.sample).forEach((photo) => URL.revokeObjectURL(photo.url));
+    state.photos = state.photos.filter((photo) => !photo.sample);
+  }
+
+  const logoImages = new Map();
+
+  function loadImage(src) {
+    if (!src) return Promise.resolve(null);
+    if (logoImages.has(src)) return logoImages.get(src);
+    const promise = new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+    logoImages.set(src, promise);
+    return promise;
+  }
+
+  function wrapCanvasText(ctx, text, maxWidth) {
+    const words = String(text || "").split(/\s+/).filter(Boolean);
+    const lines = [];
+    let line = "";
+    words.forEach((word) => {
+      const next = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(next).width > maxWidth) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = next;
+      }
+    });
+    if (line) lines.push(line);
+    return lines.length ? lines : [""];
+  }
+
+  function platformFileLabel(entry) {
+    if (entry.platformKey === "instagram") return "insta";
+    if (entry.platformKey === "tiktok") return "tiktok";
+    return "facebook";
+  }
+
+  function platformLabel(entry) {
+    if (entry.platformKey === "instagram") return "Instagram";
+    if (entry.platformKey === "tiktok") return "TikTok";
+    if (entry.platformKey === "facebook") return "Facebook";
+    return entry.platform || "Entry";
+  }
+
+  async function makeSamplePhoto(entry, index) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 720;
+    canvas.height = 900;
+    const ctx = canvas.getContext("2d");
+    const blueCard = index % 2 === 0;
+    ctx.fillStyle = blueCard ? "#2865E1" : "#091453";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = blueCard ? "#091453" : "#2865E1";
+    ctx.fillRect(0, 0, canvas.width, 150);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "700 28px Outfit, Segoe UI, sans-serif";
+    ctx.fillText("Sample entry", 48, 92);
+
+    const logo = await loadImage(agentLogoSrc(entry.agent));
+    if (logo) {
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(470, 190, 190, 190);
+      ctx.drawImage(logo, 485, 205, 160, 160);
+    }
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "800 54px Outfit, Segoe UI, sans-serif";
+    const lines = wrapCanvasText(ctx, entry.name, 620);
+    lines.slice(0, 4).forEach((line, lineIndex) => {
+      ctx.fillText(line, 48, 470 + lineIndex * 64);
+    });
+    ctx.font = "600 32px Outfit, Segoe UI, sans-serif";
+    ctx.fillText(`Entry ${entry.entryNo}`, 48, 760);
+    ctx.fillText(platformLabel(entry), 48, 810);
+    ctx.font = "600 26px Outfit, Segoe UI, sans-serif";
+    ctx.fillText(entry.agent || "", 48, 858);
+
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    const name = `${entry.name} ${platformFileLabel(entry)} entry ${entry.entryNo}.png`;
+    return {
+      id: `sample-${entry.id}-${index}`,
+      name,
+      url: URL.createObjectURL(blob),
+      parsed: parsePhotoName(name),
+      sample: true,
+    };
+  }
+
+  let sampleRun = 0;
+
+  async function ensureSamplePhotos() {
+    if (!state.entries.length || hasRealPhotos()) return;
+    const run = ++sampleRun;
+    clearSamplePhotos();
+    els.loadStatus.textContent = "Creating sample photos from the CSV.";
+    const created = [];
+    for (let i = 0; i < state.entries.length; i += 1) {
+      created.push(await makeSamplePhoto(state.entries[i], i));
+      if (run !== sampleRun) {
+        created.forEach((photo) => URL.revokeObjectURL(photo.url));
+        return;
+      }
+    }
+    state.photos = created;
+    autoMatch();
+    renderReview();
+  }
+
   function addPhotos(fileList) {
     const incoming = Array.from(fileList || []).filter((file) => IMAGE_EXT.test(file.name) || String(file.type || "").startsWith("image/"));
+    if (incoming.length) clearSamplePhotos();
     incoming.forEach((file) => {
       const parsed = parsePhotoName(file.name);
       state.photos.push({
@@ -371,7 +491,11 @@
 
     const matched = matchedEntries();
     const unmatched = state.entries.length - matched.length;
-    els.loadStatus.textContent = `${state.entries.length} entries loaded, ${state.photos.length} photos loaded.`;
+    const sampleCount = state.photos.filter((photo) => photo.sample).length;
+    els.sampleNote.hidden = sampleCount === 0;
+    els.loadStatus.textContent = sampleCount
+      ? `${state.entries.length} entries loaded, ${sampleCount} sample photos ready.`
+      : `${state.entries.length} entries loaded, ${state.photos.length} photos loaded.`;
     const duplicates = duplicatePhotoNotes();
     renderAgentGallery();
     els.stats.innerHTML = [
@@ -472,8 +596,9 @@
       const text = await csv.text();
       state.entries = entriesFromCsv(text);
     }
-    const images = list.filter((file) => file !== csv);
+    const images = list.filter((file) => file !== csv && (IMAGE_EXT.test(file.name) || String(file.type || "").startsWith("image/")));
     if (images.length) addPhotos(images);
+    else if (!hasRealPhotos() && state.entries.length) await ensureSamplePhotos();
     else {
       autoMatch();
       renderReview();
@@ -663,7 +788,11 @@
     els.winnerName.textContent = entry.name;
     els.winnerMeta.textContent = `Entry ${entry.entryNo} · ${entry.agent} · ${entry.platform}`;
     setAgentBadge(els.winnerAgent, els.winnerAgentName, entry.agent);
+    const henryGraham = agentLogo(entry.agent)?.file === "henry-graham-estate-agents.jpg"
+      || agentKey(entry.agent).includes("henry graham");
+    els.winnerBonus.hidden = !henryGraham;
     els.winnerCard.dataset.entryId = entry.id;
+    els.winnerCard.dataset.bonus = henryGraham ? "200" : "";
     startConfetti();
   }
 
@@ -787,13 +916,133 @@
     state.muted = !state.muted;
     els.muteBtn.textContent = state.muted ? "Sound off" : "Sound on";
   });
-  els.fullBtn.addEventListener("click", () => {
-    if (!document.fullscreenElement) els.stage.requestFullscreen?.().catch(() => {});
-    else document.exitFullscreen?.().catch(() => {});
-  });
   window.addEventListener("resize", () => {
     if (!els.winnerCard.hidden) resizeConfetti();
   });
+
+  const LAYOUT_KEY = "homesni-draw-layout";
+  const layoutDefaults = { logoX: 11, logoY: 4, titleX: 0, titleY: 0 };
+  const layout = { ...layoutDefaults };
+  const adjustPanel = document.getElementById("adjustPanel");
+  const adjustReadout = document.getElementById("adjustReadout");
+  const centerGuide = document.getElementById("centerGuide");
+  const brandCopy = document.querySelector(".brand-copy");
+  let selectedMove = "logo";
+  let drag = null;
+
+  function loadLayout() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) || "null");
+      if (!saved) return;
+      ["logoX", "logoY", "titleX", "titleY"].forEach((key) => {
+        if (Number.isFinite(saved[key])) layout[key] = saved[key];
+      });
+    } catch (error) {
+      localStorage.removeItem(LAYOUT_KEY);
+    }
+  }
+
+  function applyLayout() {
+    document.querySelectorAll(".logo").forEach((logo) => {
+      logo.style.transform = `translate(${layout.logoX}px, ${layout.logoY}px)`;
+    });
+    brandCopy.style.transform = `translate(${layout.titleX}px, ${layout.titleY}px)`;
+    els.titleBeat.style.transform = `translate(${layout.titleX}px, ${layout.titleY}px)`;
+    adjustReadout.textContent = `Logo ${Math.round(layout.logoX)}, ${Math.round(layout.logoY)} · Title ${Math.round(layout.titleX)}, ${Math.round(layout.titleY)}`;
+  }
+
+  function setAdjusting(on) {
+    document.body.classList.toggle("adjusting", on);
+    adjustPanel.hidden = !on;
+    centerGuide.hidden = !on;
+    document.getElementById("adjustBtn").textContent = on ? "Adjusting layout" : "Adjust layout";
+  }
+
+  function moveTarget(el) {
+    if (el.closest(".logo")) return "logo";
+    if (el.closest(".brand-copy") || el.closest(".title-beat")) return "title";
+    return "";
+  }
+
+  function markSelected(kind) {
+    selectedMove = kind;
+    document.querySelectorAll(".logo, .brand-copy, .title-beat").forEach((el) => el.classList.remove("is-selected"));
+    if (kind === "logo") document.querySelectorAll(".logo").forEach((el) => el.classList.add("is-selected"));
+    if (kind === "title") {
+      brandCopy.classList.add("is-selected");
+      els.titleBeat.classList.add("is-selected");
+    }
+  }
+
+  document.getElementById("adjustBtn").addEventListener("click", () => {
+    setAdjusting(adjustPanel.hidden);
+    if (!adjustPanel.hidden) markSelected("logo");
+  });
+  document.getElementById("adjustDoneBtn").addEventListener("click", () => setAdjusting(false));
+  document.getElementById("adjustSaveBtn").addEventListener("click", () => {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+    adjustReadout.textContent = `Saved. Logo ${Math.round(layout.logoX)}, ${Math.round(layout.logoY)} · Title ${Math.round(layout.titleX)}, ${Math.round(layout.titleY)}`;
+  });
+  document.getElementById("adjustResetBtn").addEventListener("click", () => {
+    layout.logoX = layoutDefaults.logoX;
+    layout.logoY = layoutDefaults.logoY;
+    layout.titleX = layoutDefaults.titleX;
+    layout.titleY = layoutDefaults.titleY;
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+    applyLayout();
+  });
+
+  document.addEventListener("pointerdown", (event) => {
+    if (!document.body.classList.contains("adjusting")) return;
+    const kind = moveTarget(event.target);
+    if (!kind) return;
+    event.preventDefault();
+    markSelected(kind);
+    drag = {
+      kind,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: kind === "logo" ? layout.logoX : layout.titleX,
+      originY: kind === "logo" ? layout.logoY : layout.titleY,
+    };
+  });
+  document.addEventListener("pointermove", (event) => {
+    if (!drag) return;
+    const x = drag.originX + event.clientX - drag.startX;
+    const y = drag.originY + event.clientY - drag.startY;
+    if (drag.kind === "logo") {
+      layout.logoX = x;
+      layout.logoY = y;
+    } else {
+      layout.titleX = x;
+      layout.titleY = y;
+    }
+    applyLayout();
+  });
+  document.addEventListener("pointerup", () => { drag = null; });
+  document.addEventListener("keydown", (event) => {
+    if (!document.body.classList.contains("adjusting")) return;
+    const step = event.shiftKey ? 10 : 1;
+    const delta = {
+      ArrowLeft: [-step, 0],
+      ArrowRight: [step, 0],
+      ArrowUp: [0, -step],
+      ArrowDown: [0, step],
+    }[event.key];
+    if (!delta) return;
+    event.preventDefault();
+    if (selectedMove === "logo") {
+      layout.logoX += delta[0];
+      layout.logoY += delta[1];
+    } else {
+      layout.titleX += delta[0];
+      layout.titleY += delta[1];
+    }
+    applyLayout();
+  });
+
+  loadLayout();
+  applyLayout();
 
   window.__homesniDraw = {
     state,
