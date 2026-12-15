@@ -79,6 +79,7 @@
   function normText(value) {
     return String(value || "")
       .replace(/\r/g, "")
+      .replace(/\uFFFD/g, "")
       .normalize("NFD")
       .replace(/\p{M}/gu, "")
       .toLowerCase()
