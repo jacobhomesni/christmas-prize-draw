@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=randomise1">
+  <link rel="stylesheet" href="styles.css?v=scatter18">
 </head>
 <body>
   <div id="setup" class="setup" hidden>
@@ -53,27 +53,13 @@
       </div>
     </header>
     <main class="setup-main">
-      <section id="review" class="review">
+      <section id="review" class="review review-stage">
         <div class="review-actions">
-          <label class="duration-field" for="spinDuration">
-            Spin duration
-            <input id="spinDuration" type="number" min="6" max="180" step="1" value="60">
-            seconds
-          </label>
           <button id="randomiseBtn" class="btn btn-ghost" type="button" disabled>Randomise</button>
-          <button id="practiceBtn" class="btn btn-ghost" type="button" disabled>Practice draw</button>
           <button id="liveBtn" class="btn btn-primary" type="button" disabled>Start the draw</button>
         </div>
-        <div class="review-grid" id="reviewGrid">
-          <div>
-            <h3><span id="entryCount"></span> entries</h3>
-            <div id="entryList" class="entry-list"></div>
-          </div>
-          <div id="unmatchedPanel" hidden>
-            <h3>Unmatched photos</h3>
-            <div id="unusedList" class="unused-list"></div>
-          </div>
-        </div>
+        <p id="entrySummary" class="entry-summary"><span id="entryCount"></span> entries ready</p>
+        <p id="matchWarning" class="match-warning" hidden></p>
       </section>
     </main>
   </div>
@@ -141,6 +127,6 @@
     <canvas id="confetti" class="confetti" aria-hidden="true"></canvas>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=scatter18"></script>
 </body>
 </html>

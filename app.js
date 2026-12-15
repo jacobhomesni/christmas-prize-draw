@@ -20,13 +20,18 @@
     liveLocked: false,
     practice: false,
     randomising: false,
+    scattered: false,
     bundled: false,
     fadeTimer: 0,
     fadeQueue: [],
     fadeShown: new Set(),
     confettiRaf: 0,
     confettiParts: [],
+    scatterRaf: 0,
+    fadeGen: 0,
   };
+
+  let scatterResizeTimer = 0;
 
   const els = {
     setup: document.getElementById("setup"),
@@ -42,12 +47,10 @@
     loadStatus: document.getElementById("loadStatus"),
     review: document.getElementById("review"),
     stats: document.getElementById("stats"),
-    entryList: document.getElementById("entryList"),
-    unusedList: document.getElementById("unusedList"),
+    entrySummary: document.getElementById("entrySummary"),
+    matchWarning: document.getElementById("matchWarning"),
     randomiseBtn: document.getElementById("randomiseBtn"),
-    practiceBtn: document.getElementById("practiceBtn"),
     liveBtn: document.getElementById("liveBtn"),
-    spinDuration: document.getElementById("spinDuration"),
     stage: document.getElementById("stage"),
     backdrop: document.getElementById("backdrop"),
     swirlLayer: document.getElementById("swirlLayer"),
@@ -457,41 +460,209 @@
     }
 
     const matched = matchedEntries();
-    els.loadStatus.textContent = `${state.entries.length} entries loaded, ${state.photos.length} photos loaded.`;
     const unused = unusedPhotos();
+    const missing = state.entries.length - matched.length;
+    els.loadStatus.textContent = `${state.entries.length} entries loaded, ${state.photos.length} photos loaded.`;
     const entryCount = document.getElementById("entryCount");
-    if (entryCount) entryCount.textContent = String(state.entries.length);
-    const unmatchedPanel = document.getElementById("unmatchedPanel");
-    const reviewGrid = document.getElementById("reviewGrid");
-    if (unmatchedPanel) unmatchedPanel.hidden = unused.length === 0;
-    if (reviewGrid) reviewGrid.classList.toggle("entries-only", unused.length === 0);
-    els.entryList.innerHTML = state.entries.map((entry) => {
-      const photo = photoById(state.assignments.get(entry.id));
-      const logo = agentLogoSrc(entry.agent);
-      return `<article class="entry-row ${photo ? "ok" : "missing"}">
-        ${photo ? `<img src="${photo.url}" alt="">` : `<div class="thumb-fallback"></div>`}
-        ${logo ? `<img class="agent-logo" src="${logo}" alt="${escapeHtml(entry.agent)}">` : `<div class="agent-logo-empty" title="${escapeHtml(entry.agent)}"></div>`}
-        <div>
-          <strong>${escapeHtml(entry.name)}</strong>
-          <span>Entry ${escapeHtml(entry.entryNo)} · ${escapeHtml(entry.platform)} · ${escapeHtml(entry.agent)}</span>
-        </div>
-        <span class="matched-name">${photo ? escapeHtml(photo.name) : ""}</span>
-      </article>`;
-    }).join("") || `<p>Drop the CSV to see entries.</p>`;
-
-    els.unusedList.innerHTML = unused.map((photo) => `<article class="unused-row">
-      <img src="${photo.url}" alt="">
-      <div>
-        <strong>${escapeHtml(photo.name)}</strong>
-        <span>${photo.parsed ? "No matching entry" : "Name not recognised"}</span>
-      </div>
-    </article>`).join("");
+    if (entryCount) entryCount.textContent = String(matched.length || state.entries.length);
+    if (els.matchWarning) {
+      const notes = [];
+      if (missing > 0) notes.push(`${missing} unmatched entr${missing === 1 ? "y" : "ies"}`);
+      if (unused.length > 0) notes.push(`${unused.length} unused photo${unused.length === 1 ? "" : "s"}`);
+      els.matchWarning.hidden = notes.length === 0;
+      els.matchWarning.textContent = notes.join(" · ");
+    }
 
     const ready = matched.length > 0;
     if (els.randomiseBtn) els.randomiseBtn.disabled = !ready || state.drawing || state.randomising;
-    els.practiceBtn.disabled = !ready || state.drawing || state.randomising;
     els.liveBtn.disabled = !ready || state.drawing || state.liveLocked || state.randomising;
     syncStartFades();
+  }
+
+  function scatterPoint(width, height, size, mode) {
+    const pad = 8;
+    const photoH = Math.min(height * 0.24, size * 1.25);
+    const maxX = Math.max(pad, width - size - pad);
+    const maxY = Math.max(pad, height - photoH - pad);
+    if (mode === "edge") {
+      const side = Math.floor(Math.random() * 4);
+      if (side === 0) return { x: -size - 40 - Math.random() * 120, y: Math.random() * maxY };
+      if (side === 1) return { x: width + 40 + Math.random() * 120, y: Math.random() * maxY };
+      if (side === 2) return { x: Math.random() * maxX, y: -photoH - 40 - Math.random() * 120 };
+      return { x: Math.random() * maxX, y: height + 40 + Math.random() * 120 };
+    }
+    return {
+      x: pad + Math.random() * maxX,
+      y: pad + Math.random() * maxY,
+    };
+  }
+
+  function mildTilt() {
+    return -22 + Math.random() * 44;
+  }
+
+  function easeInOutCubic(t) {
+    return t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2;
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function packScatterPositions(sizes, width, height) {
+    const gap = 14;
+    const pad = 10;
+    const maxH = height * 0.24;
+    const placed = [];
+    const positions = new Array(sizes.length);
+    const order = sizes
+      .map((size, index) => ({ size, index }))
+      .sort((a, b) => b.size - a.size);
+
+    const tryPlace = (size, photoH) => {
+      const maxX = Math.max(0, width - size - pad * 2);
+      const maxY = Math.max(0, height - photoH - pad * 2);
+      for (let attempt = 0; attempt < 220; attempt += 1) {
+        const x = pad + Math.random() * maxX;
+        const y = pad + Math.random() * maxY;
+        const rect = { left: x, top: y, right: x + size, bottom: y + photoH };
+        const clear = placed.every(
+          (spot) =>
+            rect.right + gap <= spot.left ||
+            spot.right + gap <= rect.left ||
+            rect.bottom + gap <= spot.top ||
+            spot.bottom + gap <= rect.top
+        );
+        if (clear) return { x, y, rect };
+      }
+      return null;
+    };
+
+    order.forEach(({ size, index }) => {
+      let finalSize = size;
+      let photoH = Math.min(maxH, finalSize * 1.35);
+      let placedItem = tryPlace(finalSize, photoH);
+
+      if (!placedItem) {
+        for (const scale of [0.9, 0.78, 0.66, 0.55]) {
+          finalSize = Math.max(48, Math.round(size * scale));
+          photoH = Math.min(maxH, finalSize * 1.3);
+          placedItem = tryPlace(finalSize, photoH);
+          if (placedItem) break;
+        }
+      }
+
+      if (!placedItem) {
+        const cols = Math.max(1, Math.ceil(Math.sqrt(sizes.length * 1.15)));
+        const rows = Math.max(1, Math.ceil(sizes.length / cols));
+        const cellW = width / cols;
+        const cellH = height / rows;
+        const slot = positions.filter(Boolean).length;
+        const col = slot % cols;
+        const row = Math.floor(slot / cols);
+        finalSize = Math.min(
+          finalSize,
+          Math.max(44, cellW - gap * 2),
+          Math.max(44, (cellH - gap * 2) / 1.2)
+        );
+        photoH = Math.min(maxH, finalSize * 1.25, cellH - gap * 2);
+        const x = col * cellW + (cellW - finalSize) * (0.2 + Math.random() * 0.6);
+        const y = row * cellH + (cellH - photoH) * (0.2 + Math.random() * 0.6);
+        placedItem = {
+          x: Math.max(pad, Math.min(width - finalSize - pad, x)),
+          y: Math.max(pad, Math.min(height - photoH - pad, y)),
+          rect: null,
+        };
+        placedItem.rect = {
+          left: placedItem.x,
+          top: placedItem.y,
+          right: placedItem.x + finalSize,
+          bottom: placedItem.y + photoH,
+        };
+      }
+
+      placed.push(placedItem.rect);
+      positions[index] = {
+        x: placedItem.x,
+        y: placedItem.y,
+        size: finalSize,
+        rot: mildTilt(),
+      };
+    });
+
+    return positions;
+  }
+
+  function clearSwirlAnimation(img) {
+    img.style.animation = "none";
+    img.style.animationName = "";
+    img.style.animationDuration = "";
+    img.style.animationDelay = "";
+    img.classList.remove("is-settled");
+  }
+
+  function snapshotVisiblePhotos() {
+    const shots = new Map();
+    const collect = (nodeList) => {
+      [...nodeList].forEach((img) => {
+        const id = img.dataset.entryId;
+        if (!id) return;
+        const rect = img.getBoundingClientRect();
+        if (rect.width < 8 || rect.height < 8) return;
+        const transform = window.getComputedStyle(img).transform;
+        let rot = Number(img.dataset.rot || 0);
+        if (transform && transform !== "none") {
+          const match = transform.match(/matrix\(([^)]+)\)/);
+          if (match) {
+            const parts = match[1].split(",").map(Number);
+            rot = Math.atan2(parts[1], parts[0]) * (180 / Math.PI);
+          }
+        }
+        rot = Math.max(-28, Math.min(28, rot));
+        shots.set(id, {
+          x: rect.left,
+          y: rect.top,
+          w: rect.width,
+          rot,
+        });
+      });
+    };
+    if (els.swirlLayer) collect(els.swirlLayer.querySelectorAll(".swirl-photo"));
+    if (els.backdrop) collect(els.backdrop.querySelectorAll(".fade-photo"));
+    return shots;
+  }
+
+  function setSwirlTransform(img, x, y, rot, scale) {
+    img.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${rot.toFixed(2)}deg) scale(${scale})`;
+  }
+
+  function setSwirlTransformViewport(img, xPct, yPct, rot, scale) {
+    img.dataset.xPct = String(xPct);
+    img.dataset.yPct = String(yPct);
+    img.style.transform = `translate3d(${xPct.toFixed(3)}vw, ${yPct.toFixed(3)}vh, 0) rotate(${rot.toFixed(2)}deg) scale(${scale})`;
+  }
+
+  function readSwirlPose(img) {
+    const rect = img.getBoundingClientRect();
+    return {
+      x: rect.left,
+      y: rect.top,
+      rot: Number(img.dataset.rot || 0),
+      size: rect.width || parseFloat(img.style.width) || 80,
+    };
+  }
+
+  function createSwirlPhoto(entry, size) {
+    const img = document.createElement("img");
+    img.className = "swirl-photo is-live";
+    img.src = entry.photo.url;
+    img.alt = "";
+    img.dataset.entryId = entry.id;
+    img.decoding = "async";
+    img.loading = "eager";
+    img.style.width = `${size}px`;
+    img.style.opacity = "0.7";
+    return img;
   }
 
   async function runRandomise() {
@@ -499,66 +670,182 @@
     if (pool.length < 2 || state.drawing || state.randomising || !els.swirlLayer) return;
 
     state.randomising = true;
+    state.scattered = false;
+    state.fadeGen = (state.fadeGen || 0) + 1;
+    clearTimeout(scatterResizeTimer);
+    if (state.scatterRaf) {
+      cancelAnimationFrame(state.scatterRaf);
+      state.scatterRaf = 0;
+    }
     if (els.randomiseBtn) els.randomiseBtn.disabled = true;
-    els.practiceBtn.disabled = true;
     els.liveBtn.disabled = true;
-    stopFades();
 
     const layer = els.swirlLayer;
-    layer.innerHTML = "";
-    layer.hidden = false;
-    layer.setAttribute("aria-hidden", "false");
-
+    const existingList = [...layer.querySelectorAll(".swirl-photo")];
+    const reusing = existingList.length > 0;
+    const current = reusing ? null : snapshotVisiblePhotos();
     const width = window.innerWidth;
     const height = window.innerHeight;
-    const cx = width / 2;
-    const cy = height / 2;
     const items = shuffle(pool);
-    const size = Math.max(64, Math.min(110, Math.floor(Math.min(width, height) / 10)));
+    const areaBase = Math.max(
+      56,
+      Math.min(108, Math.floor(Math.sqrt((width * height) / Math.max(items.length, 1)) * 0.52))
+    );
+
+    const existing = new Map(existingList.map((img) => [img.dataset.entryId, img]));
+    // Fresh target sizes every run so packing quality does not degrade across repeats.
+    const sizes = items.map(() => Math.round(areaBase * (0.82 + Math.random() * 0.28)));
+    const finals = packScatterPositions(sizes, width, height);
+    const movers = [];
+    const used = new Set();
 
     items.forEach((entry, index) => {
-      const img = document.createElement("img");
-      img.className = "swirl-photo";
-      img.src = entry.photo.url;
-      img.alt = "";
-      img.style.width = `${size}px`;
+      const end = finals[index];
+      let img = existing.get(entry.id);
+      let start;
+      let startOpacity = 0.7;
 
-      const startX = Math.random() * (width - size);
-      const startY = Math.random() * (height - size);
-      const angle = (index / items.length) * Math.PI * 2 + Math.random() * 0.35;
-      const radius = Math.min(width, height) * (0.22 + Math.random() * 0.18);
-      const midX = cx + Math.cos(angle) * radius - size / 2;
-      const midY = cy + Math.sin(angle) * radius - size / 2;
-      const endAngle = angle + Math.PI * (1.4 + Math.random() * 1.4);
-      const endRadius = Math.min(width, height) * (0.28 + Math.random() * 0.22);
-      const endX = cx + Math.cos(endAngle) * endRadius - size / 2;
-      const endY = cy + Math.sin(endAngle) * endRadius - size / 2;
-      const spin = (720 + Math.random() * 720) * (Math.random() < 0.5 ? -1 : 1);
+      if (img) {
+        used.add(entry.id);
+        start = readSwirlPose(img);
+        startOpacity = Number(window.getComputedStyle(img).opacity);
+        if (!Number.isFinite(startOpacity)) startOpacity = 0.7;
+        clearSwirlAnimation(img);
+        img.classList.add("is-live");
+      } else {
+        const prev = current && current.get(entry.id);
+        start = prev
+          ? { x: prev.x, y: prev.y, rot: prev.rot, size: prev.w }
+          : { ...scatterPoint(width, height, end.size, "edge"), rot: mildTilt(), size: end.size };
+        img = createSwirlPhoto(entry, start.size || end.size);
+        layer.appendChild(img);
+      }
 
-      img.style.setProperty("--sx", `${startX}px`);
-      img.style.setProperty("--sy", `${startY}px`);
-      img.style.setProperty("--mx", `${midX}px`);
-      img.style.setProperty("--my", `${midY}px`);
-      img.style.setProperty("--ex", `${endX}px`);
-      img.style.setProperty("--ey", `${endY}px`);
-      img.style.setProperty("--spin", `${spin.toFixed(0)}deg`);
-      img.style.animationDelay = `${(index % 24) * 18}ms`;
-      layer.appendChild(img);
+      const startSize = Math.round(start.size || end.size);
+      img.style.width = `${startSize}px`;
+      img.style.opacity = String(startOpacity);
+      setSwirlTransform(img, start.x, start.y, start.rot, 1);
+      img.dataset.rot = String(start.rot);
+      img.dataset.xPct = "";
+      img.dataset.yPct = "";
+
+      movers.push({
+        img,
+        sx: start.x,
+        sy: start.y,
+        sr: start.rot,
+        ss: startSize,
+        so: startOpacity,
+        ex: end.x,
+        ey: end.y,
+        er: end.rot,
+        es: end.size,
+        wanderX: -120 + Math.random() * 240,
+        wanderY: -90 + Math.random() * 180,
+        wobble: -7 + Math.random() * 14,
+        phase: Math.random() * Math.PI * 2,
+      });
     });
 
+    existing.forEach((img, id) => {
+      if (!used.has(id)) img.remove();
+    });
+
+    layer.hidden = false;
+    layer.setAttribute("aria-hidden", "false");
+    stopFades();
+
+    if (!reusing) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+
     state.entries = shuffle(state.entries.slice());
-    await sleep(3200);
 
-    layer.classList.add("is-done");
-    await sleep(420);
-    layer.hidden = true;
-    layer.classList.remove("is-done");
-    layer.innerHTML = "";
-    layer.setAttribute("aria-hidden", "true");
+    const duration = 2400;
+    const started = performance.now();
+    await new Promise((resolve) => {
+      const tick = (now) => {
+        if (!state.randomising) {
+          resolve();
+          return;
+        }
+        const raw = Math.min(1, (now - started) / duration);
+        const t = easeInOutCubic(raw);
+        const chaos = Math.sin(raw * Math.PI);
+        const opacityT = Math.min(1, raw / 0.18);
+        for (let i = 0; i < movers.length; i += 1) {
+          const mover = movers[i];
+          const x =
+            mover.sx +
+            (mover.ex - mover.sx) * t +
+            mover.wanderX * chaos * Math.sin(raw * Math.PI * 2 + mover.phase);
+          const y =
+            mover.sy +
+            (mover.ey - mover.sy) * t +
+            mover.wanderY * chaos * Math.cos(raw * Math.PI * 2.1 + mover.phase);
+          const rot = mover.sr + (mover.er - mover.sr) * t + mover.wobble * chaos;
+          const size = Math.round(lerp(mover.ss, mover.es, t));
+          mover.img.style.width = `${size}px`;
+          mover.img.style.opacity = String(lerp(mover.so, 0.7, opacityT));
+          setSwirlTransform(mover.img, x, y, rot, 1 + 0.035 * chaos);
+        }
+        if (raw < 1) state.scatterRaf = requestAnimationFrame(tick);
+        else {
+          state.scatterRaf = 0;
+          resolve();
+        }
+      };
+      state.scatterRaf = requestAnimationFrame(tick);
+    });
 
+    if (!state.randomising) return;
+
+    const viewW = window.innerWidth || 1;
+    const viewH = window.innerHeight || 1;
+    for (let i = 0; i < movers.length; i += 1) {
+      const mover = movers[i];
+      const xPct = (mover.ex / viewW) * 100;
+      const yPct = (mover.ey / viewH) * 100;
+      mover.img.style.width = `${mover.es}px`;
+      clearSwirlAnimation(mover.img);
+      // Force a clean animation restart so repeats do not inherit old delays.
+      void mover.img.offsetWidth;
+      setSwirlTransformViewport(mover.img, xPct, yPct, mover.er, 1);
+      mover.img.dataset.rot = String(mover.er);
+      const breatheDuration = 6.5 + Math.random() * 3.5;
+      // Positive stagger: backwards fill keeps every photo at 0.7 for the handoff,
+      // then each one starts fading on its own clock — no synced full wipe-out.
+      mover.img.style.animation = "";
+      mover.img.style.animationDuration = `${breatheDuration.toFixed(2)}s`;
+      mover.img.style.animationDelay = `${(Math.random() * breatheDuration * 0.9).toFixed(2)}s`;
+      mover.img.style.opacity = "0.7";
+      mover.img.classList.add("is-settled");
+      mover.img.classList.remove("is-live");
+    }
+    state.scattered = true;
     state.randomising = false;
     renderReview();
-    startFades();
+  }
+
+  function relayoutScatteredToViewport() {
+    if (!state.scattered || state.randomising || !els.swirlLayer) return;
+    const imgs = [...els.swirlLayer.querySelectorAll(".swirl-photo")];
+    if (!imgs.length) return;
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const areaBase = Math.max(
+      56,
+      Math.min(108, Math.floor(Math.sqrt((width * height) / Math.max(imgs.length, 1)) * 0.52))
+    );
+    const sizes = imgs.map(() => Math.round(areaBase * (0.82 + Math.random() * 0.28)));
+    const finals = packScatterPositions(sizes, width, height);
+    imgs.forEach((img, index) => {
+      const end = finals[index];
+      const rot = Number(img.dataset.rot || mildTilt());
+      img.style.width = `${end.size}px`;
+      setSwirlTransformViewport(img, (end.x / width) * 100, (end.y / height) * 100, rot, 1);
+      img.dataset.rot = String(rot);
+    });
   }
 
   function escapeHtml(value) {
@@ -683,7 +970,22 @@
     return Math.max(18, Math.min(56, Math.floor((width * height) / (cell * cell * 1.35))));
   }
 
+  function clearSwirl() {
+    if (state.scatterRaf) {
+      cancelAnimationFrame(state.scatterRaf);
+      state.scatterRaf = 0;
+    }
+    state.randomising = false;
+    if (!els.swirlLayer) return;
+    els.swirlLayer.innerHTML = "";
+    els.swirlLayer.hidden = true;
+    els.swirlLayer.classList.remove("is-done", "is-settled");
+    els.swirlLayer.setAttribute("aria-hidden", "true");
+    state.scattered = false;
+  }
+
   function stopFades() {
+    state.fadeGen = (state.fadeGen || 0) + 1;
     clearTimeout(state.fadeTimer);
     state.fadeTimer = 0;
     if (els.backdrop) els.backdrop.innerHTML = "";
@@ -745,6 +1047,7 @@
     img.className = "fade-photo";
     img.src = entry.photo.url;
     img.alt = "";
+    img.dataset.entryId = entry.id;
     const size = 68 + Math.round(Math.random() * 52);
     const spot = fadeSpot(size);
     if (!spot) return;
@@ -766,14 +1069,25 @@
   }
 
   function startFades() {
+    if (state.scattered || state.randomising) return;
     stopFades();
     const pool = matchedEntries();
     if (!pool.length || els.reviewPage.hidden || !els.stage.hidden) return;
+    const fadeGen = state.fadeGen;
     state.fadeQueue = shuffle(pool);
     state.fadeShown = new Set();
     const loop = () => {
-      if (els.reviewPage.hidden || !els.stage.hidden) {
-        state.fadeTimer = 0;
+      if (
+        fadeGen !== state.fadeGen ||
+        els.reviewPage.hidden ||
+        !els.stage.hidden ||
+        state.scattered ||
+        state.randomising
+      ) {
+        if (state.fadeTimer) {
+          clearTimeout(state.fadeTimer);
+          state.fadeTimer = 0;
+        }
         return;
       }
       const visible = els.backdrop.querySelectorAll(".fade-photo.show").length;
@@ -781,6 +1095,10 @@
       const room = Math.max(0, target - visible);
       const batch = Math.min(room, visible < 18 ? 4 : 2);
       for (let i = 0; i < batch; i += 1) spawnFade();
+      if (fadeGen !== state.fadeGen || state.scattered || state.randomising) {
+        state.fadeTimer = 0;
+        return;
+      }
       state.fadeTimer = setTimeout(loop, 280);
     };
     loop();
@@ -790,8 +1108,10 @@
     if (els.reviewPage.hidden || !els.stage.hidden) return;
     if (!matchedEntries().length) {
       stopFades();
+      clearSwirl();
       return;
     }
+    if (state.scattered || state.randomising) return;
     if (!state.fadeTimer) startFades();
   }
 
@@ -1013,9 +1333,7 @@
   }
 
   function spinDurationMs() {
-    const seconds = Number(els.spinDuration && els.spinDuration.value);
-    const safe = Number.isFinite(seconds) ? seconds : 60;
-    return Math.round(Math.min(180, Math.max(6, safe)) * 1000);
+    return 45000;
   }
 
   function buildSpin(pool, winner, durationMs) {
@@ -1157,6 +1475,7 @@
     hideLoading();
     stopConfetti();
     stopFades();
+    clearSwirl();
 
     const winner = pool[randomIndex(pool.length)];
     const durationMs = spinDurationMs();
@@ -1218,6 +1537,7 @@
     cancelAnimationFrame(state.carouselRaf);
     state.carouselRaf = 0;
     stopFades();
+    clearSwirl();
     stopConfetti();
     els.stage.hidden = true;
     els.stage.classList.remove("showing-winner");
@@ -1281,20 +1601,7 @@
     }
   });
 
-  const savedSpin = Number(localStorage.getItem("homesni-spin-seconds"));
-  if (els.spinDuration && Number.isFinite(savedSpin) && savedSpin >= 6) {
-    els.spinDuration.value = String(Math.min(180, savedSpin));
-  }
-  if (els.spinDuration) {
-    els.spinDuration.addEventListener("change", () => {
-      const ms = spinDurationMs();
-      els.spinDuration.value = String(Math.round(ms / 1000));
-      localStorage.setItem("homesni-spin-seconds", els.spinDuration.value);
-    });
-  }
-
   if (els.randomiseBtn) els.randomiseBtn.addEventListener("click", () => runRandomise());
-  els.practiceBtn.addEventListener("click", () => runDraw(true));
   els.liveBtn.addEventListener("click", () => runDraw(false));
   els.exitBtn.addEventListener("click", leaveStage);
   window.addEventListener("resize", () => {
@@ -1304,6 +1611,8 @@
       cacheCarouselMetrics();
       moveCarousel(index, 0);
     }
+    clearTimeout(scatterResizeTimer);
+    scatterResizeTimer = setTimeout(relayoutScatteredToViewport, 140);
   });
 
   const layoutDefaults = { logoX: 11, logoY: 4, titleX: 0, titleY: 0 };
