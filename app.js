@@ -1162,15 +1162,7 @@
   }
 
   function buildCarousel(sequence) {
-    els.carouselTrack.innerHTML = sequence.map((entry) => {
-      const logo = agentLogoSrc(entry.agent);
-      return `<article class="carousel-card" data-entry-id="${escapeHtml(entry.id)}">
-        <img class="carousel-photo" src="${entry.photo.url}" alt="">
-        <strong>${escapeHtml(entry.name)}</strong>
-        <span>Entry ${escapeHtml(entry.entryNo)} · ${escapeHtml(entry.platform)}</span>
-        ${logo ? `<img class="carousel-agent" src="${logo}" alt="${escapeHtml(entry.agent)}">` : ""}
-      </article>`;
-    }).join("");
+    els.carouselTrack.innerHTML = sequence.map((entry) => carouselCardHtml(entry)).join("");
     els.carouselTrack.style.transition = "none";
     cacheCarouselMetrics();
     setCarouselX(carouselOffset(0));
@@ -1318,16 +1310,31 @@
     });
   }
 
-  function appendCarouselFollower(entry) {
-    const source = els.carouselTrack.children[0];
-    if (!source || !entry) return;
-    const clone = source.cloneNode(true);
-    clone.classList.remove("is-center");
-    const photo = clone.querySelector(".carousel-photo");
-    if (photo && entry.photo) photo.src = entry.photo.url;
-    const name = clone.querySelector("strong");
-    if (name) name.textContent = entry.name;
-    els.carouselTrack.appendChild(clone);
+  function carouselCardHtml(entry) {
+    const logo = agentLogoSrc(entry.agent);
+    return `<article class="carousel-card" data-entry-id="${escapeHtml(entry.id)}">
+      <img class="carousel-photo" src="${entry.photo.url}" alt="">
+      <strong>${escapeHtml(entry.name)}</strong>
+      <span>Entry ${escapeHtml(entry.entryNo)} · ${escapeHtml(entry.platform)}</span>
+      ${logo ? `<img class="carousel-agent" src="${logo}" alt="${escapeHtml(entry.agent)}">` : ""}
+    </article>`;
+  }
+
+  function appendCarouselTrail(pool, winner, count = 8) {
+    if (!els.carouselTrack || !pool.length) return;
+    const others = shuffle(pool.filter((entry) => entry.id !== winner.id));
+    const trail = [];
+    while (trail.length < count && pool.length) {
+      const batch = others.length ? others : shuffle(pool.slice());
+      for (const entry of batch) {
+        trail.push(entry);
+        if (trail.length >= count) break;
+      }
+    }
+    els.carouselTrack.insertAdjacentHTML(
+      "beforeend",
+      trail.map((entry) => carouselCardHtml(entry)).join("")
+    );
     cacheCarouselMetrics();
     focusCarousel(0);
   }
@@ -1499,7 +1506,8 @@
     els.titleBeat.hidden = true;
     els.rollCard.hidden = false;
     buildCarousel(sequence);
-    appendCarouselFollower(sequence[0]);
+    // Extra cards past the winner so the slowdown never looks like the end of the list.
+    appendCarouselTrail(pool, winner, 8);
     await sleep(40);
     if (cancelled()) return;
 
