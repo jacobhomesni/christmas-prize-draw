@@ -103,6 +103,7 @@
     { file: "hunter-campbell.jpg", label: "Hunter Campbell", keys: ["hunter campbell"] },
     { file: "john-minnis.jpg", label: "John Minnis", keys: ["john minnis"] },
     { file: "lindsay-graham.jpg", label: "Lindsay Graham", keys: ["lindsay graham"] },
+    { file: "mcafee.jpg", label: "McAfee", keys: ["mcafee", "mcafee properties", "mcafee properties ballymoney"] },
     { file: "mcgranaghan-estate-agents.jpg", label: "McGranaghan Estate Agents", keys: ["mcgranaghan", "mcgranaghan estate agents"] },
     { file: "mclernon.jpg", label: "McLernon", keys: ["mclernon", "mclernon estate agents"] },
     { file: "mcmillan-mcclure.jpg", label: "McMillan McClure", keys: ["mcmillan mcclure"] },
