@@ -912,13 +912,6 @@ h1, h2, h3 { margin: 0; }
   object-position: center;
   border-radius: 0;
   background: rgba(255, 255, 255, 0.08);
-  content-visibility: auto;
-  contain-intrinsic-size: 1px 140px;
-}
-
-.carousel-photo:not([src]),
-.carousel-photo[src=""] {
-  background: rgba(255, 255, 255, 0.1);
 }
 
 .carousel-card strong {
@@ -1245,14 +1238,14 @@ h1, h2, h3 { margin: 0; }
   .review-page h1 { font-size: 24px; }
 
   .review-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     gap: 8px;
     margin-bottom: 10px;
   }
 
   .review-page .duration-field {
-    grid-column: 1 / -1;
     justify-content: center;
     font-size: 15px;
     padding: 8px 10px;
@@ -1263,12 +1256,17 @@ h1, h2, h3 { margin: 0; }
     padding: 8px 6px;
   }
 
-  #liveBtn { grid-column: 1 / -1; order: -1; }
+  #liveBtn,
+  #randomiseBtn,
+  #practiceBtn {
+    width: min(100%, 360px);
+  }
+
+  #liveBtn { order: -1; }
   #randomiseBtn { order: 1; }
   #practiceBtn { order: 2; }
 
   .review-page .btn {
-    width: 100%;
     font-size: 16px;
     padding: 12px 10px;
   }

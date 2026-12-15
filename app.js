@@ -29,6 +29,7 @@
     confettiParts: [],
     scatterRaf: 0,
     fadeGen: 0,
+    carouselPrefetch: new Set(),
   };
 
   let scatterResizeTimer = 0;
@@ -1163,30 +1164,53 @@
     hydrateCarouselPhotos(index);
   }
 
-  // Only decode photos near the focused card. Mounting all ~150 full-res
-  // images at once is what blanks photos on phones during the draw.
+  function prefetchCarouselSrc(src) {
+    if (!src || state.carouselPrefetch.has(src)) return;
+    state.carouselPrefetch.add(src);
+    const probe = new Image();
+    probe.decoding = "async";
+    probe.src = src;
+  }
+
+  // Keep a warm window ahead of the spin so cards are already decoded
+  // before they enter view. Unload only well behind (hysteresis) to avoid flicker.
   function hydrateCarouselPhotos(centerIndex) {
     const cards = state.carouselCards || [...(els.carouselTrack?.children || [])];
     if (!cards.length) return;
     const narrow = (window.innerWidth || 0) <= 820;
-    const behind = narrow ? 6 : 10;
-    const ahead = narrow ? 22 : 28;
-    const start = Math.max(0, centerIndex - behind);
-    const end = Math.min(cards.length - 1, centerIndex + ahead);
+    const keepBehind = narrow ? 8 : 12;
+    const loadAhead = narrow ? 38 : 42;
+    const unloadBehind = narrow ? 30 : 36;
+    const warmStart = Math.max(0, centerIndex - keepBehind);
+    const warmEnd = Math.min(cards.length - 1, centerIndex + loadAhead);
+    const dropBefore = Math.max(0, centerIndex - unloadBehind);
+
     for (let i = 0; i < cards.length; i += 1) {
       const img = cards[i].querySelector(".carousel-photo");
       if (!img) continue;
       const src = img.dataset.src || "";
       if (!src) continue;
-      if (i >= start && i <= end) {
+
+      if (i >= warmStart && i <= warmEnd) {
+        prefetchCarouselSrc(src);
         if (img.getAttribute("src") !== src) {
           img.decoding = "async";
+          img.loading = "eager";
           img.src = src;
+          if (typeof img.decode === "function") img.decode().catch(() => {});
         }
-      } else if (img.hasAttribute("src")) {
+      } else if (i < dropBefore && img.hasAttribute("src")) {
         img.removeAttribute("src");
         img.removeAttribute("srcset");
       }
+    }
+
+    // Prefetch a bit further than the warm window so the next hop is cached.
+    const prefetchEnd = Math.min(cards.length - 1, warmEnd + (narrow ? 12 : 16));
+    for (let i = warmEnd + 1; i <= prefetchEnd; i += 1) {
+      const img = cards[i].querySelector(".carousel-photo");
+      const src = img && img.dataset.src;
+      if (src) prefetchCarouselSrc(src);
     }
   }
 
@@ -1207,6 +1231,7 @@
   }
 
   function buildCarousel(sequence) {
+    state.carouselPrefetch = new Set();
     els.carouselTrack.innerHTML = sequence.map((entry) => carouselCardHtml(entry)).join("");
     els.carouselTrack.style.transition = "none";
     cacheCarouselMetrics();
@@ -1537,6 +1562,9 @@
     const sequence = spin.sequence;
 
     els.titleCount.textContent = `${pool.length} entries in the draw`;
+    // Build + warm photos during loading/countdown so the spin starts seamless.
+    buildCarousel(sequence);
+    appendCarouselTrail(pool, winner, 8);
     await showLoading(2400);
     if (cancelled()) return;
     hideLoading();
@@ -1544,17 +1572,20 @@
     for (const n of ["3", "2", "1"]) {
       if (cancelled()) return;
       els.countdown.textContent = n;
+      hydrateCarouselPhotos(0);
       await sleep(850);
     }
     if (cancelled()) return;
     els.countdown.textContent = "GO!";
+    hydrateCarouselPhotos(0);
     await sleep(700);
     if (cancelled()) return;
     els.titleBeat.hidden = true;
     els.rollCard.hidden = false;
-    buildCarousel(sequence);
-    // Extra cards past the winner so the slowdown never looks like the end of the list.
-    appendCarouselTrail(pool, winner, 8);
+    cacheCarouselMetrics();
+    setCarouselX(carouselOffset(0));
+    state.carouselFocus = -1;
+    focusCarousel(0);
     await sleep(40);
     if (cancelled()) return;
 
