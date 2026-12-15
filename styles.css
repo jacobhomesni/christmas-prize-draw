@@ -1240,7 +1240,7 @@ h1, h2, h3 { margin: 0; }
   .review-actions {
     display: flex;
     flex-direction: column;
-    align-items: stretch;
+    align-items: center;
     width: min(100%, 360px);
     margin-left: auto;
     margin-right: auto;
@@ -1259,17 +1259,32 @@ h1, h2, h3 { margin: 0; }
     padding: 8px 6px;
   }
 
-  #liveBtn,
-  #randomiseBtn,
-  #practiceBtn {
+  #liveBtn {
+    order: -1;
     width: 100%;
     min-width: 0;
     box-sizing: border-box;
+    font-size: 16px;
+    padding: 12px 10px;
   }
 
-  #liveBtn { order: -1; }
-  #randomiseBtn { order: 1; }
-  #practiceBtn { order: 2; }
+  #randomiseBtn {
+    order: 1;
+    width: auto;
+    min-width: 0;
+    align-self: center;
+    font-size: 14px;
+    padding: 8px 18px;
+  }
+
+  #practiceBtn {
+    order: 2;
+    width: auto;
+    min-width: 0;
+    align-self: center;
+    font-size: 14px;
+    padding: 8px 18px;
+  }
 
   .review-page .btn {
     font-size: 16px;
