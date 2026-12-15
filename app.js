@@ -19,6 +19,8 @@
     abortCarousel: null,
     liveLocked: false,
     practice: false,
+    randomising: false,
+    bundled: false,
     fadeTimer: 0,
     fadeQueue: [],
     fadeShown: new Set(),
@@ -34,7 +36,6 @@
     reviewPhotoPick: document.getElementById("reviewPhotoPick"),
     reviewFolderPick: document.getElementById("reviewFolderPick"),
     reviewFolderInput: document.getElementById("reviewFolderInput"),
-    backLoadBtn: document.getElementById("backLoadBtn"),
     dropZone: document.getElementById("dropZone"),
     csvInput: document.getElementById("csvInput"),
     folderInput: document.getElementById("folderInput"),
@@ -43,11 +44,13 @@
     stats: document.getElementById("stats"),
     entryList: document.getElementById("entryList"),
     unusedList: document.getElementById("unusedList"),
+    randomiseBtn: document.getElementById("randomiseBtn"),
     practiceBtn: document.getElementById("practiceBtn"),
     liveBtn: document.getElementById("liveBtn"),
     spinDuration: document.getElementById("spinDuration"),
     stage: document.getElementById("stage"),
     backdrop: document.getElementById("backdrop"),
+    swirlLayer: document.getElementById("swirlLayer"),
     titleBeat: document.getElementById("titleBeat"),
     titleCount: document.getElementById("titleCount"),
     countdown: document.getElementById("countdown"),
@@ -270,7 +273,41 @@
   }
 
   function revokePhotos() {
-    state.photos.forEach((photo) => URL.revokeObjectURL(photo.url));
+    state.photos.forEach((photo) => {
+      if (String(photo.url || "").startsWith("blob:")) URL.revokeObjectURL(photo.url);
+    });
+  }
+
+  function assetUrl(path) {
+    return new URL(path, window.location.href).toString();
+  }
+
+  function photoUrlFromName(name) {
+    return new URL(`data/photos/${name}`, window.location.href).href;
+  }
+
+  async function loadBundledData() {
+    const csvRes = await fetch(assetUrl("data/entries.csv"), { cache: "no-store" });
+    if (!csvRes.ok) throw new Error("Could not load data/entries.csv");
+    const text = await csvRes.text();
+    const manifestRes = await fetch(assetUrl("data/photos.json"), { cache: "no-store" });
+    if (!manifestRes.ok) throw new Error("Could not load data/photos.json");
+    const manifest = await manifestRes.json();
+    const names = Array.isArray(manifest.photos) ? manifest.photos : [];
+    if (!names.length) throw new Error("No photos listed in data/photos.json");
+
+    revokePhotos();
+    state.entries = entriesFromCsv(text);
+    state.photos = names.map((name, index) => ({
+      id: `bundled-${index}-${name}`,
+      name,
+      url: photoUrlFromName(name),
+      parsed: parsePhotoName(name),
+    }));
+    state.bundled = true;
+    state.stayOnLoad = false;
+    autoMatch();
+    renderReview();
   }
 
   const logoImages = new Map();
@@ -450,9 +487,77 @@
     </article>`).join("");
 
     const ready = matched.length > 0;
-    els.practiceBtn.disabled = !ready || state.drawing;
-    els.liveBtn.disabled = !ready || state.drawing || state.liveLocked;
+    if (els.randomiseBtn) els.randomiseBtn.disabled = !ready || state.drawing || state.randomising;
+    els.practiceBtn.disabled = !ready || state.drawing || state.randomising;
+    els.liveBtn.disabled = !ready || state.drawing || state.liveLocked || state.randomising;
     syncStartFades();
+  }
+
+  async function runRandomise() {
+    const pool = matchedEntries();
+    if (pool.length < 2 || state.drawing || state.randomising || !els.swirlLayer) return;
+
+    state.randomising = true;
+    if (els.randomiseBtn) els.randomiseBtn.disabled = true;
+    els.practiceBtn.disabled = true;
+    els.liveBtn.disabled = true;
+    stopFades();
+
+    const layer = els.swirlLayer;
+    layer.innerHTML = "";
+    layer.hidden = false;
+    layer.setAttribute("aria-hidden", "false");
+
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const cx = width / 2;
+    const cy = height / 2;
+    const items = shuffle(pool);
+    const size = Math.max(64, Math.min(110, Math.floor(Math.min(width, height) / 10)));
+
+    items.forEach((entry, index) => {
+      const img = document.createElement("img");
+      img.className = "swirl-photo";
+      img.src = entry.photo.url;
+      img.alt = "";
+      img.style.width = `${size}px`;
+
+      const startX = Math.random() * (width - size);
+      const startY = Math.random() * (height - size);
+      const angle = (index / items.length) * Math.PI * 2 + Math.random() * 0.35;
+      const radius = Math.min(width, height) * (0.22 + Math.random() * 0.18);
+      const midX = cx + Math.cos(angle) * radius - size / 2;
+      const midY = cy + Math.sin(angle) * radius - size / 2;
+      const endAngle = angle + Math.PI * (1.4 + Math.random() * 1.4);
+      const endRadius = Math.min(width, height) * (0.28 + Math.random() * 0.22);
+      const endX = cx + Math.cos(endAngle) * endRadius - size / 2;
+      const endY = cy + Math.sin(endAngle) * endRadius - size / 2;
+      const spin = (720 + Math.random() * 720) * (Math.random() < 0.5 ? -1 : 1);
+
+      img.style.setProperty("--sx", `${startX}px`);
+      img.style.setProperty("--sy", `${startY}px`);
+      img.style.setProperty("--mx", `${midX}px`);
+      img.style.setProperty("--my", `${midY}px`);
+      img.style.setProperty("--ex", `${endX}px`);
+      img.style.setProperty("--ey", `${endY}px`);
+      img.style.setProperty("--spin", `${spin.toFixed(0)}deg`);
+      img.style.animationDelay = `${(index % 24) * 18}ms`;
+      layer.appendChild(img);
+    });
+
+    state.entries = shuffle(state.entries.slice());
+    await sleep(3200);
+
+    layer.classList.add("is-done");
+    await sleep(420);
+    layer.hidden = true;
+    layer.classList.remove("is-done");
+    layer.innerHTML = "";
+    layer.setAttribute("aria-hidden", "true");
+
+    state.randomising = false;
+    renderReview();
+    startFades();
   }
 
   function escapeHtml(value) {
@@ -570,7 +675,12 @@
     return copy;
   }
 
-  const FADE_TARGET = 20;
+  function fadeCapacity() {
+    const width = els.backdrop.clientWidth || window.innerWidth;
+    const height = els.backdrop.clientHeight || window.innerHeight;
+    const cell = 110;
+    return Math.max(18, Math.min(56, Math.floor((width * height) / (cell * cell * 1.35))));
+  }
 
   function stopFades() {
     clearTimeout(state.fadeTimer);
@@ -583,30 +693,43 @@
     return state.fadeQueue.shift();
   }
 
+  function fadePhotoHeight(size, viewportHeight) {
+    return Math.min(viewportHeight * 0.15, size * 1.25);
+  }
+
   function fadeSpot(size) {
-    const placed = [...els.backdrop.querySelectorAll(".fade-photo")].map((img) => ({
-      left: parseFloat(img.style.left) || 0,
-      top: parseFloat(img.style.top) || 0,
-    }));
     const width = els.backdrop.clientWidth || window.innerWidth;
     const height = els.backdrop.clientHeight || window.innerHeight;
-    const photoW = size + 68;
-    const photoH = Math.min(height * 0.26, size * 1.35) + 68;
-    const maxLeft = Math.max(0, ((width - photoW) / width) * 100);
-    const maxTop = Math.max(0, ((height - photoH) / height) * 100);
-    for (let attempt = 0; attempt < 64; attempt += 1) {
-      const edge = attempt < 28 && Math.random() < 0.55;
-      let left = Math.random() * maxLeft;
-      let top = Math.random() * maxTop;
-      if (edge) {
-        const side = Math.floor(Math.random() * 4);
-        if (side === 0) left = Math.random() * Math.min(4, maxLeft);
-        else if (side === 1) left = Math.max(0, maxLeft - Math.random() * 4);
-        else if (side === 2) top = Math.random() * Math.min(4, maxTop);
-        else top = Math.max(0, maxTop - Math.random() * 4);
+    const photoW = size;
+    const photoH = fadePhotoHeight(size, height);
+    const gap = 8;
+    const pad = 6;
+    const placed = [...els.backdrop.querySelectorAll(".fade-photo")].map((img) => {
+      const w = parseFloat(img.style.width) || size;
+      const h = fadePhotoHeight(w, height);
+      const left = ((parseFloat(img.style.left) || 0) / 100) * width;
+      const top = ((parseFloat(img.style.top) || 0) / 100) * height;
+      return { left, top, right: left + w, bottom: top + h };
+    });
+    const maxLeft = Math.max(0, width - photoW - pad * 2);
+    const maxTop = Math.max(0, height - photoH - pad * 2);
+    for (let attempt = 0; attempt < 90; attempt += 1) {
+      const left = pad + Math.random() * maxLeft;
+      const top = pad + Math.random() * maxTop;
+      const right = left + photoW;
+      const bottom = top + photoH;
+      const clear = placed.every((spot) =>
+        right + gap <= spot.left ||
+        spot.right + gap <= left ||
+        bottom + gap <= spot.top ||
+        spot.bottom + gap <= top
+      );
+      if (clear) {
+        return {
+          left: (left / width) * 100,
+          top: (top / height) * 100,
+        };
       }
-      const clear = placed.every((spot) => Math.hypot(spot.left - left, spot.top - top) > 18);
-      if (clear) return { left, top };
     }
     return null;
   }
@@ -621,20 +744,20 @@
     img.className = "fade-photo";
     img.src = entry.photo.url;
     img.alt = "";
-    const size = 96 + Math.round(Math.random() * 120);
+    const size = 68 + Math.round(Math.random() * 52);
     const spot = fadeSpot(size);
     if (!spot) return;
     img.style.left = `${spot.left}%`;
     img.style.top = `${spot.top}%`;
     img.style.width = `${size}px`;
-    img.style.setProperty("--tilt", `${(-8 + Math.random() * 16).toFixed(1)}deg`);
+    img.style.setProperty("--tilt", `${(-5 + Math.random() * 10).toFixed(1)}deg`);
     els.backdrop.appendChild(img);
     requestAnimationFrame(() => img.classList.add("show"));
     const pulseAt = 500 + Math.round(Math.random() * 400);
     setTimeout(() => img.classList.add("pulse"), pulseAt);
     setTimeout(() => img.classList.remove("pulse"), pulseAt + 480);
     setTimeout(() => img.classList.add("pulse"), pulseAt + 900);
-    const life = 4200 + Math.round(Math.random() * 2800);
+    const life = 4800 + Math.round(Math.random() * 3200);
     setTimeout(() => {
       img.classList.remove("show", "pulse");
       setTimeout(() => img.remove(), 800);
@@ -653,10 +776,11 @@
         return;
       }
       const visible = els.backdrop.querySelectorAll(".fade-photo.show").length;
-      const room = Math.max(0, FADE_TARGET - visible);
-      const batch = Math.min(room, visible < 12 ? 3 : 2);
+      const target = fadeCapacity();
+      const room = Math.max(0, target - visible);
+      const batch = Math.min(room, visible < 18 ? 4 : 2);
       for (let i = 0; i < batch; i += 1) spawnFade();
-      state.fadeTimer = setTimeout(loop, 380);
+      state.fadeTimer = setTimeout(loop, 280);
     };
     loop();
   }
@@ -1146,12 +1270,6 @@
       els.reviewFolderInput.value = "";
     });
   }
-  els.backLoadBtn.addEventListener("click", () => {
-    state.stayOnLoad = true;
-    stopFades();
-    els.reviewPage.hidden = true;
-    els.setup.hidden = false;
-  });
   els.reviewPage.addEventListener("dragover", (event) => event.preventDefault());
   els.reviewPage.addEventListener("drop", async (event) => {
     event.preventDefault();
@@ -1174,6 +1292,7 @@
     });
   }
 
+  if (els.randomiseBtn) els.randomiseBtn.addEventListener("click", () => runRandomise());
   els.practiceBtn.addEventListener("click", () => runDraw(true));
   els.liveBtn.addEventListener("click", () => runDraw(false));
   els.exitBtn.addEventListener("click", leaveStage);
@@ -1203,4 +1322,11 @@
     agentLogo,
     agentLogoSrc,
   };
+
+  loadBundledData().catch((error) => {
+    state.bundled = false;
+    els.setup.hidden = false;
+    els.reviewPage.hidden = true;
+    els.loadStatus.textContent = error.message || "Could not load bundled entries. Choose CSV and photo folder.";
+  });
 })();

@@ -11,10 +11,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=mobile1">
+  <link rel="stylesheet" href="styles.css?v=randomise1">
 </head>
 <body>
-  <div id="setup" class="setup">
+  <div id="setup" class="setup" hidden>
     <header class="topbar">
       <img class="logo" src="assets/homesni-logo-landscape.svg" alt="HomesNI" draggable="false">
       <div class="brand-copy">
@@ -37,13 +37,14 @@
             <input id="folderInput" type="file" accept="image/*" multiple webkitdirectory hidden>
           </label>
         </div>
-        <p id="loadStatus" class="status">Waiting for the CSV and photos.</p>
+        <p id="loadStatus" class="status">Loading entries…</p>
       </section>
     </main>
   </div>
 
   <div id="reviewPage" class="review-page" hidden>
     <div id="backdrop" class="backdrop" aria-hidden="true"></div>
+    <div id="swirlLayer" class="swirl-layer" hidden aria-hidden="true"></div>
     <header class="topbar">
       <img class="logo" src="assets/homesni-logo-landscape.svg" alt="HomesNI" draggable="false">
       <div class="brand-copy">
@@ -59,9 +60,9 @@
             <input id="spinDuration" type="number" min="6" max="180" step="1" value="60">
             seconds
           </label>
+          <button id="randomiseBtn" class="btn btn-ghost" type="button" disabled>Randomise</button>
           <button id="practiceBtn" class="btn btn-ghost" type="button" disabled>Practice draw</button>
           <button id="liveBtn" class="btn btn-primary" type="button" disabled>Start the draw</button>
-          <button id="backLoadBtn" class="btn btn-ghost" type="button">Back to load</button>
         </div>
         <div class="review-grid" id="reviewGrid">
           <div>

@@ -1,3 +1,10 @@
+# Keep local scratch folders out of the repo
+photos/
+entries/
+.DS_Store
+Thumbs.db
+
+# Ignore media by default, then allow brand assets + bundled draw data
 *.csv
 *.jpg
 *.jpeg
@@ -10,7 +17,8 @@
 !assets/agents/*.jpeg
 !assets/agents/*.png
 !assets/agents/*.webp
-photos/
-entries/
-.DS_Store
-Thumbs.db
+!data/
+!data/entries.csv
+!data/photos.json
+!data/photos/
+!data/photos/**

@@ -560,28 +560,74 @@ h1, h2, h3 { margin: 0; }
 .fade-photo {
   position: absolute;
   height: auto;
-  max-height: 26vh;
+  max-height: 15vh;
   object-fit: contain;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  box-sizing: content-box;
-  padding: 22px;
-  margin: 12px;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
   opacity: 0;
   transition: opacity 700ms ease, transform 700ms ease;
-  transform: rotate(var(--tilt, 0deg)) scale(0.92);
+  transform: rotate(var(--tilt, 0deg)) scale(0.94);
 }
 
 .fade-photo.show {
-  opacity: 0.62;
+  opacity: 0.7;
   transform: rotate(var(--tilt, 0deg)) scale(1);
 }
 
 .fade-photo.pulse {
-  opacity: 0.4;
-  transform: rotate(var(--tilt, 0deg)) scale(1.05);
+  opacity: 0.48;
+  transform: rotate(var(--tilt, 0deg)) scale(1.02);
+}
+
+.swirl-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  overflow: hidden;
+  background: rgba(9, 20, 83, 0.42);
+  transition: opacity 400ms ease;
+}
+
+.swirl-layer.is-done {
+  opacity: 0;
+}
+
+.swirl-photo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: auto;
+  max-height: 14vh;
+  object-fit: contain;
+  border: 3px solid #FFFFFF;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: swirl-mix 2.9s cubic-bezier(0.22, 0.7, 0.25, 1) forwards;
+}
+
+@keyframes swirl-mix {
+  0% {
+    opacity: 0;
+    transform: translate(var(--sx), var(--sy)) rotate(0deg) scale(0.55);
+  }
+  12% {
+    opacity: 1;
+  }
+  48% {
+    opacity: 1;
+    transform: translate(var(--mx), var(--my)) rotate(calc(var(--spin) * 0.55)) scale(1.05);
+  }
+  100% {
+    opacity: 0.95;
+    transform: translate(var(--ex), var(--ey)) rotate(var(--spin)) scale(1);
+  }
 }
 
 .stage-chrome {
@@ -1132,8 +1178,8 @@ h1, h2, h3 { margin: 0; }
   }
 
   #liveBtn { grid-column: 1 / -1; order: -1; }
-  #practiceBtn { order: 1; }
-  #backLoadBtn { order: 2; }
+  #randomiseBtn { order: 1; }
+  #practiceBtn { order: 2; }
 
   .review-page .btn {
     width: 100%;
