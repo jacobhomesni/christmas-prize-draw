@@ -480,6 +480,23 @@
     if (els.randomiseBtn) els.randomiseBtn.disabled = !ready || state.drawing || state.randomising;
     els.liveBtn.disabled = !ready || state.drawing || state.liveLocked || state.randomising;
     syncStartFades();
+    requestAnimationFrame(syncLiveBtnToEntrySummary);
+  }
+
+  function isCompactReviewLayout() {
+    return window.matchMedia("(max-width: 820px), (orientation: landscape) and (max-height: 500px) and (max-width: 950px)").matches;
+  }
+
+  // On mobile, Start the draw should match the "N entries ready" pill width.
+  function syncLiveBtnToEntrySummary() {
+    if (!els.liveBtn || !els.entrySummary) return;
+    if (!isCompactReviewLayout()) {
+      els.liveBtn.style.width = "";
+      return;
+    }
+    els.liveBtn.style.width = "";
+    const width = els.entrySummary.getBoundingClientRect().width;
+    if (width > 0) els.liveBtn.style.width = `${Math.round(width)}px`;
   }
 
   function scatterPoint(width, height, size, mode) {
@@ -1699,6 +1716,7 @@
     }
     clearTimeout(scatterResizeTimer);
     scatterResizeTimer = setTimeout(relayoutScatteredToViewport, 140);
+    syncLiveBtnToEntrySummary();
   });
 
   const layoutDefaults = { logoX: 11, logoY: 4, titleX: 0, titleY: 0 };
