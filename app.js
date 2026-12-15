@@ -37,12 +37,10 @@
     backLoadBtn: document.getElementById("backLoadBtn"),
     dropZone: document.getElementById("dropZone"),
     csvInput: document.getElementById("csvInput"),
-    photoInput: document.getElementById("photoInput"),
     folderInput: document.getElementById("folderInput"),
     loadStatus: document.getElementById("loadStatus"),
     review: document.getElementById("review"),
     stats: document.getElementById("stats"),
-    sampleNote: document.getElementById("sampleNote"),
     entryList: document.getElementById("entryList"),
     unusedList: document.getElementById("unusedList"),
     practiceBtn: document.getElementById("practiceBtn"),
@@ -275,15 +273,6 @@
     state.photos.forEach((photo) => URL.revokeObjectURL(photo.url));
   }
 
-  function hasRealPhotos() {
-    return state.photos.some((photo) => !photo.sample);
-  }
-
-  function clearSamplePhotos() {
-    state.photos.filter((photo) => photo.sample).forEach((photo) => URL.revokeObjectURL(photo.url));
-    state.photos = state.photos.filter((photo) => !photo.sample);
-  }
-
   const logoImages = new Map();
 
   function loadImage(src) {
@@ -316,12 +305,6 @@
     return lines.length ? lines : [""];
   }
 
-  function platformFileLabel(entry) {
-    if (entry.platformKey === "instagram") return "insta";
-    if (entry.platformKey === "tiktok") return "tiktok";
-    return "facebook";
-  }
-
   function platformLabel(entry) {
     if (entry.platformKey === "instagram") return "Instagram";
     if (entry.platformKey === "tiktok") return "TikTok";
@@ -329,49 +312,8 @@
     return entry.platform || "Entry";
   }
 
-  const SAMPLE_PHOTOS = [
-    "assets/samples/mum-e1.jpg",
-    "assets/samples/mum-e2.jpg",
-    "assets/samples/mum-e3.jpg",
-    "assets/samples/mum-e4.jpg",
-    "assets/samples/mum-e5.jpg",
-    "assets/samples/dad-e1.jpg",
-    "assets/samples/dad-e2.jpg",
-    "assets/samples/dad-e3.jpg",
-    "assets/samples/dad-e4.jpg",
-    "assets/samples/dad-e5.jpg",
-  ];
-
-  function makeSamplePhoto(entry, index) {
-    const name = `${entry.name} ${platformFileLabel(entry)} entry ${entry.entryNo}.jpg`;
-    return {
-      id: `sample-${entry.id}-${index}`,
-      name,
-      url: SAMPLE_PHOTOS[index % SAMPLE_PHOTOS.length],
-      parsed: parsePhotoName(name),
-      sample: true,
-      entryId: entry.id,
-    };
-  }
-
-  let sampleRun = 0;
-
-  async function ensureSamplePhotos() {
-    if (!state.entries.length || hasRealPhotos()) return;
-    const run = ++sampleRun;
-    clearSamplePhotos();
-    els.loadStatus.textContent = "Loading sample entry photos.";
-    const created = state.entries.map((entry, index) => makeSamplePhoto(entry, index));
-    if (run !== sampleRun) return;
-    state.photos = created;
-    state.assignments = new Map();
-    created.forEach((photo) => state.assignments.set(photo.entryId, photo.id));
-    renderReview();
-  }
-
   function addPhotos(fileList) {
     const incoming = Array.from(fileList || []).filter((file) => IMAGE_EXT.test(file.name) || String(file.type || "").startsWith("image/"));
-    if (incoming.length) clearSamplePhotos();
     incoming.forEach((file) => {
       const parsed = parsePhotoName(file.name);
       state.photos.push({
@@ -381,6 +323,7 @@
         parsed,
       });
     });
+    if (incoming.length && state.entries.length) state.stayOnLoad = false;
     autoMatch();
     renderReview();
   }
@@ -450,23 +393,33 @@
   }
 
   function renderReview() {
-    const hasData = state.entries.length > 0 || state.photos.length > 0;
+    const hasEntries = state.entries.length > 0;
+    const hasPhotos = state.photos.length > 0;
+    const hasData = hasEntries || hasPhotos;
     els.review.hidden = !hasData;
-    const showReview = state.entries.length > 0 && els.stage.hidden && !state.drawing;
+    const showReview = hasEntries && hasPhotos && els.stage.hidden && !state.drawing;
     if (!state.stayOnLoad) {
       els.reviewPage.hidden = !showReview;
       els.setup.hidden = showReview || !els.stage.hidden;
     }
+
     if (!hasData) {
       els.loadStatus.textContent = "Waiting for the CSV and photos.";
       return;
     }
 
+    if (!hasEntries) {
+      els.loadStatus.textContent = `${state.photos.length} photos loaded. Add the CSV.`;
+      return;
+    }
+
+    if (!hasPhotos) {
+      els.loadStatus.textContent = `${state.entries.length} entries loaded. Add the entry photos.`;
+      return;
+    }
+
     const matched = matchedEntries();
-    const sampleCount = state.photos.filter((photo) => photo.sample).length;
-    els.loadStatus.textContent = sampleCount
-      ? `${state.entries.length} entries loaded, ${sampleCount} sample photos ready.`
-      : `${state.entries.length} entries loaded, ${state.photos.length} photos loaded.`;
+    els.loadStatus.textContent = `${state.entries.length} entries loaded, ${state.photos.length} photos loaded.`;
     const unused = unusedPhotos();
     const entryCount = document.getElementById("entryCount");
     if (entryCount) entryCount.textContent = String(state.entries.length);
@@ -544,11 +497,10 @@
     if (csv) {
       const text = await csv.text();
       state.entries = entriesFromCsv(text);
-      state.stayOnLoad = false;
+      if (state.photos.length) state.stayOnLoad = false;
     }
     const images = list.filter((file) => file !== csv && (IMAGE_EXT.test(file.name) || String(file.type || "").startsWith("image/")));
     if (images.length) addPhotos(images);
-    else if (!hasRealPhotos() && state.entries.length) await ensureSamplePhotos();
     else {
       autoMatch();
       renderReview();
@@ -1177,10 +1129,6 @@
       els.loadStatus.textContent = error.message || "Could not read the CSV.";
     }
     els.csvInput.value = "";
-  });
-  els.photoInput.addEventListener("change", () => {
-    addPhotos(els.photoInput.files);
-    els.photoInput.value = "";
   });
   els.folderInput.addEventListener("change", () => {
     addPhotos(els.folderInput.files);

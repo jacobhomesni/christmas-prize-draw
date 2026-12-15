@@ -175,13 +175,6 @@ h1, h2, h3 { margin: 0; }
 
 .review { margin-top: 22px; padding: 28px; }
 
-.sample-note {
-  margin: 0 0 16px;
-  color: var(--navy);
-  font-weight: 700;
-  font-size: 22px;
-}
-
 .stats {
   display: flex;
   flex-wrap: wrap;
@@ -190,8 +183,7 @@ h1, h2, h3 { margin: 0; }
   margin-bottom: 18px;
 }
 
-.review h3,
-.sample-note {
+.review h3 {
   text-align: center;
 }
 
@@ -416,7 +408,6 @@ h1, h2, h3 { margin: 0; }
 }
 
 .review-page .status,
-.review-page .sample-note,
 .review-page .stat,
 .review-page .duration-field,
 .review-page h3,
@@ -427,8 +418,7 @@ h1, h2, h3 { margin: 0; }
   color: #FFFFFF;
 }
 
-.review-page .status,
-.review-page .sample-note {
+.review-page .status {
   width: fit-content;
   max-width: 100%;
   margin-left: auto;
@@ -437,11 +427,6 @@ h1, h2, h3 { margin: 0; }
   background: #091453;
   color: #FFFFFF;
   border: 2px solid #FFFFFF;
-}
-
-.review-page .sample-note {
-  margin-top: 12px;
-  margin-bottom: 16px;
 }
 
 .review-page h3 {
