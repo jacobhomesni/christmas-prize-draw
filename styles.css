@@ -911,7 +911,14 @@ h1, h2, h3 { margin: 0; }
   object-fit: cover;
   object-position: center;
   border-radius: 0;
-  background: transparent;
+  background: rgba(255, 255, 255, 0.08);
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 140px;
+}
+
+.carousel-photo:not([src]),
+.carousel-photo[src=""] {
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .carousel-card strong {

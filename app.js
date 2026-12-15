@@ -658,7 +658,7 @@
     img.alt = "";
     img.dataset.entryId = entry.id;
     img.decoding = "async";
-    img.loading = "eager";
+    img.loading = "lazy";
     img.style.width = `${size}px`;
     img.style.opacity = "0.7";
     return img;
@@ -685,7 +685,11 @@
     const current = reusing ? null : snapshotVisiblePhotos();
     const width = window.innerWidth;
     const height = window.innerHeight;
-    const items = shuffle(pool);
+    const items = shuffle(pool).slice(0, Math.min(pool.length, scatterCapacity()));
+    const keepIds = new Set(items.map((entry) => entry.id));
+    existingList.forEach((img) => {
+      if (!keepIds.has(img.dataset.entryId)) img.remove();
+    });
     const areaBase = Math.max(
       56,
       Math.min(108, Math.floor(Math.sqrt((width * height) / Math.max(items.length, 1)) * 0.52))
@@ -966,7 +970,19 @@
     const width = els.backdrop.clientWidth || window.innerWidth;
     const height = els.backdrop.clientHeight || window.innerHeight;
     const cell = 110;
-    return Math.max(18, Math.min(56, Math.floor((width * height) / (cell * cell * 1.35))));
+    const cap = Math.max(18, Math.min(56, Math.floor((width * height) / (cell * cell * 1.35))));
+    // Phones struggle when dozens of full-res photos decode at once.
+    if (width <= 820) return Math.min(cap, 36);
+    return cap;
+  }
+
+  function scatterCapacity() {
+    const width = window.innerWidth || 1;
+    const height = window.innerHeight || 1;
+    const cell = 100;
+    const cap = Math.max(24, Math.min(72, Math.floor((width * height) / (cell * cell * 1.55))));
+    if (width <= 820) return Math.min(cap, 40);
+    return cap;
   }
 
   function clearSwirl() {
@@ -1046,6 +1062,8 @@
     img.className = "fade-photo";
     img.src = entry.photo.url;
     img.alt = "";
+    img.decoding = "async";
+    img.loading = "lazy";
     img.dataset.entryId = entry.id;
     const size = 68 + Math.round(Math.random() * 52);
     const spot = fadeSpot(size);
@@ -1142,6 +1160,34 @@
     if (cards[index]) cards[index].classList.add("is-center");
     state.carouselFocus = index;
     els.rollCard.dataset.carouselIndex = String(index);
+    hydrateCarouselPhotos(index);
+  }
+
+  // Only decode photos near the focused card. Mounting all ~150 full-res
+  // images at once is what blanks photos on phones during the draw.
+  function hydrateCarouselPhotos(centerIndex) {
+    const cards = state.carouselCards || [...(els.carouselTrack?.children || [])];
+    if (!cards.length) return;
+    const narrow = (window.innerWidth || 0) <= 820;
+    const behind = narrow ? 6 : 10;
+    const ahead = narrow ? 22 : 28;
+    const start = Math.max(0, centerIndex - behind);
+    const end = Math.min(cards.length - 1, centerIndex + ahead);
+    for (let i = 0; i < cards.length; i += 1) {
+      const img = cards[i].querySelector(".carousel-photo");
+      if (!img) continue;
+      const src = img.dataset.src || "";
+      if (!src) continue;
+      if (i >= start && i <= end) {
+        if (img.getAttribute("src") !== src) {
+          img.decoding = "async";
+          img.src = src;
+        }
+      } else if (img.hasAttribute("src")) {
+        img.removeAttribute("src");
+        img.removeAttribute("srcset");
+      }
+    }
   }
 
   function focusCarouselByPosition(x) {
@@ -1165,6 +1211,7 @@
     els.carouselTrack.style.transition = "none";
     cacheCarouselMetrics();
     setCarouselX(carouselOffset(0));
+    state.carouselFocus = -1;
     focusCarousel(0);
   }
 
@@ -1311,11 +1358,12 @@
 
   function carouselCardHtml(entry) {
     const logo = agentLogoSrc(entry.agent);
+    const photoUrl = escapeHtml(entry.photo.url);
     return `<article class="carousel-card" data-entry-id="${escapeHtml(entry.id)}">
-      <img class="carousel-photo" src="${entry.photo.url}" alt="">
+      <img class="carousel-photo" data-src="${photoUrl}" alt="" decoding="async">
       <strong>${escapeHtml(entry.name)}</strong>
       <span>Entry ${escapeHtml(entry.entryNo)} · ${escapeHtml(entry.platform)}</span>
-      ${logo ? `<img class="carousel-agent" src="${logo}" alt="${escapeHtml(entry.agent)}">` : ""}
+      ${logo ? `<img class="carousel-agent" src="${logo}" alt="${escapeHtml(entry.agent)}" loading="lazy" decoding="async">` : ""}
     </article>`;
   }
 
@@ -1335,7 +1383,7 @@
       trail.map((entry) => carouselCardHtml(entry)).join("")
     );
     cacheCarouselMetrics();
-    focusCarousel(0);
+    hydrateCarouselPhotos(state.carouselFocus >= 0 ? state.carouselFocus : 0);
   }
 
   function spinDurationMs() {
