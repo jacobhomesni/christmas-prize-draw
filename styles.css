@@ -560,8 +560,9 @@ h1, h2, h3 { margin: 0; }
 .fade-photo {
   position: absolute;
   height: auto;
-  max-height: 15vh;
-  object-fit: contain;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  object-position: center;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -604,8 +605,9 @@ h1, h2, h3 { margin: 0; }
   left: 0;
   top: 0;
   height: auto;
-  max-height: 24vh;
-  object-fit: contain;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  object-position: center;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -904,8 +906,10 @@ h1, h2, h3 { margin: 0; }
 .carousel-photo {
   display: block;
   width: 100%;
-  height: min(28vh, 260px);
-  object-fit: contain;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  object-position: center;
   border-radius: 0;
   background: transparent;
 }
@@ -962,19 +966,22 @@ h1, h2, h3 { margin: 0; }
 }
 
 .photo-frame {
-  width: min(720px, 62vw);
+  width: min(420px, 46vw, 46vh, 500px);
+  max-width: 100%;
   background: transparent;
   border: 0;
   border-radius: 0;
   overflow: hidden;
   box-shadow: none;
-  height: min(46vh, 500px);
+  aspect-ratio: 1 / 1;
+  height: auto;
 }
 
 .photo-frame img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
+  object-position: center;
   background: transparent;
   display: block;
 }
@@ -1031,7 +1038,9 @@ h1, h2, h3 { margin: 0; }
 .winner-frame {
   border: 0;
   box-shadow: none;
-  height: min(24vh, 230px);
+  width: min(260px, 42vw, 24vh, 230px);
+  height: auto;
+  aspect-ratio: 1 / 1;
   margin: 4px 0 8px;
 }
 
@@ -1074,7 +1083,7 @@ h1, h2, h3 { margin: 0; }
 }
 
 .winner-card.has-bonus .winner-frame {
-  height: min(18vh, 168px);
+  width: min(200px, 36vw, 18vh, 168px);
 }
 
 .winner-card.has-bonus .prize-line {
@@ -1118,12 +1127,11 @@ h1, h2, h3 { margin: 0; }
 
 @media (min-width: 980px) {
   .photo-frame {
-    width: min(780px, 58vw);
-    height: min(44vh, 480px);
+    width: min(420px, 42vw, 44vh, 480px);
   }
 
   .winner-frame {
-    height: min(24vh, 230px);
+    width: min(260px, 28vw, 24vh, 230px);
   }
 
   .draw-copy h2 { margin-top: 12px; }
@@ -1135,7 +1143,6 @@ h1, h2, h3 { margin: 0; }
   .entry-row select { grid-column: 1 / -1; max-width: none; }
   .stage-tools { position: static; margin-top: 10px; }
   .carousel-card { width: min(210px, 46vw); }
-  .carousel-photo { height: min(20vh, 170px); }
 }
 
 .roll-card .agent-badge img {
@@ -1374,8 +1381,6 @@ h1, h2, h3 { margin: 0; }
 
   .carousel-card { width: min(138px, 40vw); }
 
-  .carousel-photo { height: min(20vh, 132px); }
-
   .carousel-card strong { font-size: 12px; margin-top: 4px; }
   .carousel-card span { font-size: 11px; }
   .carousel-agent { width: 26px; height: 26px; margin-top: 4px; }
@@ -1399,8 +1404,7 @@ h1, h2, h3 { margin: 0; }
 
   .winner-frame,
   .winner-card.has-bonus .winner-frame {
-    height: min(20vh, 140px);
-    width: min(160px, 48vw);
+    width: min(140px, 42vw, 20vh, 140px);
   }
 
   .winner-card h2 {
@@ -1475,11 +1479,13 @@ h1, h2, h3 { margin: 0; }
   .title-beat { margin-top: 4px; }
   .title-beat h2 { font-size: 26px; }
   .countdown { font-size: 56px; }
-  .carousel-photo { height: 88px; }
+  .carousel-card { width: min(88px, 28vw); }
 
   .winner-card .eyebrow { margin: 0 0 4px; }
   .winner-frame,
-  .winner-card.has-bonus .winner-frame { height: 64px; }
+  .winner-card.has-bonus .winner-frame {
+    width: min(64px, 18vw, 18vh);
+  }
   .winner-card h2 { margin-top: 2px; font-size: 20px; }
   .winner-card .draw-copy p { margin-top: 2px; }
   .winner-card .agent-badge { margin-top: 4px; margin-bottom: 2px; }

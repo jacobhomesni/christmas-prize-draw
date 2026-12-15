@@ -93,6 +93,7 @@
   }
 
   const AGENT_LOGOS = [
+    { file: "ashton-graham-estate-agents.jpg", label: "Ashton Graham", keys: ["ashton graham", "ashton graham estate agents"] },
     { file: "bensons.jpg", label: "Bensons", keys: ["bensons"] },
     { file: "brian-todd.jpg", label: "Brian Todd", keys: ["brian todd"] },
     { file: "cps.jpg", label: "CPS", keys: ["cps"] },
@@ -481,7 +482,7 @@
 
   function scatterPoint(width, height, size, mode) {
     const pad = 8;
-    const photoH = Math.min(height * 0.24, size * 1.25);
+    const photoH = size;
     const maxX = Math.max(pad, width - size - pad);
     const maxY = Math.max(pad, height - photoH - pad);
     if (mode === "edge") {
@@ -512,20 +513,20 @@
   function packScatterPositions(sizes, width, height) {
     const gap = 14;
     const pad = 10;
-    const maxH = height * 0.24;
     const placed = [];
     const positions = new Array(sizes.length);
     const order = sizes
       .map((size, index) => ({ size, index }))
       .sort((a, b) => b.size - a.size);
 
-    const tryPlace = (size, photoH) => {
+    // Square frames so landscape/portrait photos take the same footprint.
+    const tryPlace = (size) => {
       const maxX = Math.max(0, width - size - pad * 2);
-      const maxY = Math.max(0, height - photoH - pad * 2);
+      const maxY = Math.max(0, height - size - pad * 2);
       for (let attempt = 0; attempt < 220; attempt += 1) {
         const x = pad + Math.random() * maxX;
         const y = pad + Math.random() * maxY;
-        const rect = { left: x, top: y, right: x + size, bottom: y + photoH };
+        const rect = { left: x, top: y, right: x + size, bottom: y + size };
         const clear = placed.every(
           (spot) =>
             rect.right + gap <= spot.left ||
@@ -540,14 +541,12 @@
 
     order.forEach(({ size, index }) => {
       let finalSize = size;
-      let photoH = Math.min(maxH, finalSize * 1.35);
-      let placedItem = tryPlace(finalSize, photoH);
+      let placedItem = tryPlace(finalSize);
 
       if (!placedItem) {
         for (const scale of [0.9, 0.78, 0.66, 0.55]) {
           finalSize = Math.max(48, Math.round(size * scale));
-          photoH = Math.min(maxH, finalSize * 1.3);
-          placedItem = tryPlace(finalSize, photoH);
+          placedItem = tryPlace(finalSize);
           if (placedItem) break;
         }
       }
@@ -563,21 +562,20 @@
         finalSize = Math.min(
           finalSize,
           Math.max(44, cellW - gap * 2),
-          Math.max(44, (cellH - gap * 2) / 1.2)
+          Math.max(44, cellH - gap * 2)
         );
-        photoH = Math.min(maxH, finalSize * 1.25, cellH - gap * 2);
         const x = col * cellW + (cellW - finalSize) * (0.2 + Math.random() * 0.6);
-        const y = row * cellH + (cellH - photoH) * (0.2 + Math.random() * 0.6);
+        const y = row * cellH + (cellH - finalSize) * (0.2 + Math.random() * 0.6);
         placedItem = {
           x: Math.max(pad, Math.min(width - finalSize - pad, x)),
-          y: Math.max(pad, Math.min(height - photoH - pad, y)),
+          y: Math.max(pad, Math.min(height - finalSize - pad, y)),
           rect: null,
         };
         placedItem.rect = {
           left: placedItem.x,
           top: placedItem.y,
           right: placedItem.x + finalSize,
-          bottom: placedItem.y + photoH,
+          bottom: placedItem.y + finalSize,
         };
       }
 
@@ -996,20 +994,20 @@
     return state.fadeQueue.shift();
   }
 
-  function fadePhotoHeight(size, viewportHeight) {
-    return Math.min(viewportHeight * 0.15, size * 1.25);
+  function fadePhotoHeight(size) {
+    return size;
   }
 
   function fadeSpot(size) {
     const width = els.backdrop.clientWidth || window.innerWidth;
     const height = els.backdrop.clientHeight || window.innerHeight;
     const photoW = size;
-    const photoH = fadePhotoHeight(size, height);
+    const photoH = fadePhotoHeight(size);
     const gap = 8;
     const pad = 6;
     const placed = [...els.backdrop.querySelectorAll(".fade-photo")].map((img) => {
       const w = parseFloat(img.style.width) || size;
-      const h = fadePhotoHeight(w, height);
+      const h = fadePhotoHeight(w);
       const left = ((parseFloat(img.style.left) || 0) / 100) * width;
       const top = ((parseFloat(img.style.top) || 0) / 100) * height;
       return { left, top, right: left + w, bottom: top + h };
