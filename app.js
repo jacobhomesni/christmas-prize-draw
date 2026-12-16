@@ -46,6 +46,9 @@
     csvInput: document.getElementById("csvInput"),
     folderInput: document.getElementById("folderInput"),
     loadStatus: document.getElementById("loadStatus"),
+    bootLoading: document.getElementById("bootLoading"),
+    bootBar: document.getElementById("bootBar"),
+    bootCount: document.getElementById("bootCount"),
     review: document.getElementById("review"),
     stats: document.getElementById("stats"),
     entrySummary: document.getElementById("entrySummary"),
@@ -302,7 +305,7 @@
     return new URL(`data/thumbs/${name}`, window.location.href).href;
   }
 
-  // Mid-size copy (max 640px) the draw carousel loads instead of the full photo.
+  // Mid-size copy (max 480px) the draw carousel loads instead of the full photo.
   function cardUrlFromName(name) {
     return new URL(`data/cards/${name}`, window.location.href).href;
   }
@@ -315,43 +318,56 @@
     return entry.photo.thumb || entry.photo.url;
   }
 
-  // Quietly pre-fetch the small photos so the first Randomise has everything cached.
-  function warmThumbs() {
-    const urls = state.photos.map((photo) => photo.thumb).filter(Boolean);
-    let next = 0;
-    const pump = () => {
-      const batch = urls.slice(next, next + 12);
-      next += 12;
-      batch.forEach((url) => {
-        const img = new Image();
-        img.decoding = "async";
-        img.src = url;
-        warmedThumbs.push(img);
-      });
-      if (next < urls.length) setTimeout(pump, 120);
-      else setTimeout(warmCards, 400);
-    };
-    warmedThumbs.length = 0;
-    setTimeout(pump, 600);
-  }
-  const warmedThumbs = [];
+  // ---- Getting every photo before the draw ----------------------------------------------
+  // The landing page shows a progress screen while ALL photos (small ones first, then the
+  // carousel ones) are downloaded. By the time "Start the draw" is available, nothing is left
+  // to fetch, so the draw goes straight to loading, 3, 2, 1.
+  const keptImages = [];
 
-  // Fetch the carousel images quietly in the background (2 at a time) so the draw
-  // finds them already cached. The draw still checks and retries before it starts.
-  function warmCards() {
-    const urls = state.photos.map((photo) => photo.card).filter(Boolean);
-    if (urls.length) preloadImages(urls, { concurrency: 2, retries: 1, timeoutMs: 120000 });
+  function setBootProgress(fraction) {
+    const pct = Math.max(0, Math.min(1, fraction));
+    if (els.bootBar) els.bootBar.style.transform = `scaleX(${pct})`;
+    if (els.bootCount) els.bootCount.textContent = `Loading photos... ${Math.round(pct * 100)}%`;
   }
 
-  // Loads image URLs with limited concurrency and retries. Resolves with { loaded, failed }
-  // when everything has finished (or when timeoutMs runs out, whichever is first).
+  function hideBootLoading() {
+    if (els.bootLoading) els.bootLoading.hidden = true;
+  }
+
+  async function preloadBundledAssets() {
+    const urls = [
+      ...state.photos.map((photo) => photo.thumb),
+      ...state.photos.map((photo) => photo.card),
+    ].filter(Boolean);
+    if (!urls.length) return;
+    setBootProgress(0);
+    const result = await preloadImages(urls, {
+      concurrency: 8,
+      retries: 2,
+      timeoutMs: 45000,
+      keep: keptImages,
+      onProgress: (done, total) => setBootProgress(done / total),
+    });
+    // On a very slow connection we stop waiting after 45s, but keep fetching the rest quietly.
+    const leftovers = [...result.failedUrls, ...result.pendingUrls];
+    if (leftovers.length) {
+      preloadImages(leftovers, { concurrency: 3, retries: 3, timeoutMs: 600000, keep: keptImages });
+    }
+  }
+
+  // Loads image URLs with limited concurrency and retries. Resolves when everything has
+  // finished, or when timeoutMs runs out, with { loaded, total, failedUrls, pendingUrls }.
+  // Loaded images are kept referenced (options.keep) so the browser holds on to them.
   function preloadImages(urls, options = {}) {
     const concurrency = options.concurrency || 6;
     const retries = options.retries == null ? 2 : options.retries;
     const timeoutMs = options.timeoutMs || 20000;
     const onProgress = options.onProgress || null;
+    const keep = options.keep || null;
     const queue = [...new Set(urls.filter(Boolean))];
     const total = queue.length;
+    const finishedUrls = new Set();
+    const failedUrls = [];
     let done = 0;
     let loaded = 0;
     let index = 0;
@@ -363,7 +379,10 @@
         const attempt = () => {
           const img = new Image();
           img.decoding = "async";
-          img.onload = () => resolve(true);
+          img.onload = () => {
+            if (keep) keep.push(img);
+            resolve(true);
+          };
           img.onerror = () => {
             tries += 1;
             if (tries > retries || finished) resolve(false);
@@ -375,13 +394,19 @@
       });
 
     return new Promise((resolve) => {
+      let timer = 0;
       const finish = () => {
         if (finished) return;
         finished = true;
         clearTimeout(timer);
-        resolve({ loaded, failed: total - loaded, total });
+        resolve({
+          loaded,
+          total,
+          failedUrls,
+          pendingUrls: queue.filter((url) => !finishedUrls.has(url)),
+        });
       };
-      const timer = setTimeout(finish, timeoutMs);
+      timer = setTimeout(finish, timeoutMs);
       if (!total) {
         finish();
         return;
@@ -391,8 +416,11 @@
           const url = queue[index];
           index += 1;
           const ok = await loadOne(url);
+          if (finished && !ok) return;
+          finishedUrls.add(url);
           done += 1;
           if (ok) loaded += 1;
+          else failedUrls.push(url);
           if (onProgress) onProgress(done, total);
           if (done >= total) finish();
         }
@@ -400,7 +428,6 @@
       for (let i = 0; i < Math.min(concurrency, total); i += 1) worker();
     });
   }
-
   // If any photo fails to load (a hiccup from the host, a dropped connection), try again
   // a few times instead of leaving it blank. Bound once per container, using capture.
   function onImageError(event) {
@@ -441,9 +468,12 @@
     }));
     state.bundled = true;
     state.stayOnLoad = false;
+    state.assetsReady = false;
     autoMatch();
+    await preloadBundledAssets();
+    state.assetsReady = true;
+    hideBootLoading();
     renderReview();
-    warmThumbs();
   }
 
   const logoImages = new Map();
@@ -605,7 +635,7 @@
       els.matchWarning.textContent = notes.join(" · ");
     }
 
-    const ready = matched.length > 0;
+    const ready = matched.length > 0 && state.assetsReady !== false;
     if (els.randomiseBtn) els.randomiseBtn.disabled = !ready || state.drawing || state.randomising;
     els.liveBtn.disabled = !ready || state.drawing || state.liveLocked || state.randomising;
     syncStartFades();
@@ -1639,7 +1669,7 @@
     els.stage.classList.add("showing-winner");
     delete els.winnerPhoto.dataset.origSrc;
     els.winnerPhoto.dataset.tries = "0";
-    els.winnerPhoto.src = entry.photo.url;
+    els.winnerPhoto.src = cardPhotoUrl(entry);
     els.winnerName.textContent = entry.name;
     els.winnerMeta.textContent = `Entry ${entry.entryNo} · ${entry.agent} · ${entry.platform}`;
     setAgentBadge(els.winnerAgent, els.winnerAgentName, entry.agent);
@@ -1693,12 +1723,11 @@
     // Build + warm photos during loading/countdown so the spin starts seamless.
     buildCarousel(sequence);
     appendCarouselTrail(pool, winner, 8);
-    // Download every carousel photo (first cards first) plus the winner's full photo while the
-    // loading bar runs, so the spin never starts with blank cards. Capped so a bad connection
-    // can never block the draw for long.
+    // Everything was downloaded on the landing page, so this is only a quick safety net
+    // (cached images answer instantly). Capped so it can never hold the draw up for long.
     const preload = preloadImages(
-      [winner.photo.url, ...[...els.carouselTrack.querySelectorAll(".carousel-photo")].map((img) => img.dataset.src)],
-      { concurrency: 8, retries: 2, timeoutMs: 25000 }
+      [...els.carouselTrack.querySelectorAll(".carousel-photo")].map((img) => img.dataset.src),
+      { concurrency: 8, retries: 2, timeoutMs: 8000, keep: keptImages }
     );
     await Promise.all([showLoading(2400), preload]);
     if (cancelled()) return;
@@ -1860,7 +1889,9 @@
   };
 
   loadBundledData().catch((error) => {
+    hideBootLoading();
     state.bundled = false;
+    state.assetsReady = true;
     els.setup.hidden = false;
     els.reviewPage.hidden = true;
     els.loadStatus.textContent = error.message || "Could not load bundled entries. Choose CSV and photo folder.";

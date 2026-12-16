@@ -11,9 +11,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=allin1">
+  <link rel="stylesheet" href="styles.css?v=load2">
 </head>
 <body>
+  <div id="bootLoading" class="boot-loading" role="status" aria-live="polite">
+    <img class="boot-logo" src="assets/homesni-logo-landscape.svg" alt="HomesNI" draggable="false">
+    <p class="boot-label">Getting the draw ready…</p>
+    <div class="draw-loading-track boot-track" role="progressbar" aria-label="Loading photos" aria-valuemin="0" aria-valuemax="100">
+      <div id="bootBar" class="draw-loading-bar"></div>
+    </div>
+    <p id="bootCount" class="boot-count">Loading entries…</p>
+  </div>
   <div id="setup" class="setup" hidden>
     <header class="topbar">
       <img class="logo" src="assets/homesni-logo-landscape.svg" alt="HomesNI" draggable="false">
@@ -127,6 +135,6 @@
     <canvas id="confetti" class="confetti" aria-hidden="true"></canvas>
   </div>
 
-  <script src="app.js?v=load1"></script>
+  <script src="app.js?v=load2"></script>
 </body>
 </html>

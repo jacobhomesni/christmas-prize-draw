@@ -1,13 +1,13 @@
-<#
-  Builds data/cards/<name>.jpg (max 640px long side) from the photos in data/photos.
+﻿<#
+  Builds data/cards/<name>.jpg (max 480px long side) from the photos in data/photos.
   The draw carousel shows photos at roughly 300px, so it loads these instead of the 1000px photos:
   about a third of the size, which keeps the carousel from showing blank cards on slow connections.
   convert-photos.ps1 runs this automatically at the end; you can also run it on its own.
 #>
 param(
   [string]$Project = '',
-  [int]$CardSide = 640,
-  [int]$CardQuality = 78
+  [int]$CardSide = 480,
+  [int]$CardQuality = 74
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -42,3 +42,4 @@ foreach ($f in (Get-ChildItem -LiteralPath $photosDir -File | Sort-Object Name))
 }
 $mb = (Get-ChildItem -LiteralPath $cardsDir -File | Measure-Object Length -Sum).Sum / 1MB
 Write-Output ("data/cards : {0} files, {1:N1} MB" -f $n, $mb)
+
