@@ -302,6 +302,15 @@
     return new URL(`data/thumbs/${name}`, window.location.href).href;
   }
 
+  // Mid-size copy (max 640px) the draw carousel loads instead of the full photo.
+  function cardUrlFromName(name) {
+    return new URL(`data/cards/${name}`, window.location.href).href;
+  }
+
+  function cardPhotoUrl(entry) {
+    return entry.photo.card || entry.photo.url;
+  }
+
   function smallPhotoUrl(entry) {
     return entry.photo.thumb || entry.photo.url;
   }
@@ -320,11 +329,95 @@
         warmedThumbs.push(img);
       });
       if (next < urls.length) setTimeout(pump, 120);
+      else setTimeout(warmCards, 400);
     };
     warmedThumbs.length = 0;
     setTimeout(pump, 600);
   }
   const warmedThumbs = [];
+
+  // Fetch the carousel images quietly in the background (2 at a time) so the draw
+  // finds them already cached. The draw still checks and retries before it starts.
+  function warmCards() {
+    const urls = state.photos.map((photo) => photo.card).filter(Boolean);
+    if (urls.length) preloadImages(urls, { concurrency: 2, retries: 1, timeoutMs: 120000 });
+  }
+
+  // Loads image URLs with limited concurrency and retries. Resolves with { loaded, failed }
+  // when everything has finished (or when timeoutMs runs out, whichever is first).
+  function preloadImages(urls, options = {}) {
+    const concurrency = options.concurrency || 6;
+    const retries = options.retries == null ? 2 : options.retries;
+    const timeoutMs = options.timeoutMs || 20000;
+    const onProgress = options.onProgress || null;
+    const queue = [...new Set(urls.filter(Boolean))];
+    const total = queue.length;
+    let done = 0;
+    let loaded = 0;
+    let index = 0;
+    let finished = false;
+
+    const loadOne = (url) =>
+      new Promise((resolve) => {
+        let tries = 0;
+        const attempt = () => {
+          const img = new Image();
+          img.decoding = "async";
+          img.onload = () => resolve(true);
+          img.onerror = () => {
+            tries += 1;
+            if (tries > retries || finished) resolve(false);
+            else setTimeout(attempt, 350 * tries);
+          };
+          img.src = tries >= 2 ? `${url}${url.includes("?") ? "&" : "?"}r=${tries}` : url;
+        };
+        attempt();
+      });
+
+    return new Promise((resolve) => {
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        resolve({ loaded, failed: total - loaded, total });
+      };
+      const timer = setTimeout(finish, timeoutMs);
+      if (!total) {
+        finish();
+        return;
+      }
+      const worker = async () => {
+        while (!finished && index < queue.length) {
+          const url = queue[index];
+          index += 1;
+          const ok = await loadOne(url);
+          done += 1;
+          if (ok) loaded += 1;
+          if (onProgress) onProgress(done, total);
+          if (done >= total) finish();
+        }
+      };
+      for (let i = 0; i < Math.min(concurrency, total); i += 1) worker();
+    });
+  }
+
+  // If any photo fails to load (a hiccup from the host, a dropped connection), try again
+  // a few times instead of leaving it blank. Bound once per container, using capture.
+  function onImageError(event) {
+    const img = event.target;
+    if (!(img instanceof HTMLImageElement)) return;
+    const current = img.getAttribute("src") || "";
+    if (!current || current.startsWith("data:")) return;
+    if (!img.dataset.origSrc) img.dataset.origSrc = current;
+    const orig = img.dataset.origSrc;
+    const tries = Number(img.dataset.tries || 0);
+    if (tries >= 3) return;
+    img.dataset.tries = String(tries + 1);
+    window.setTimeout(() => {
+      if (!img.isConnected || img.dataset.origSrc !== orig || !img.hasAttribute("src")) return;
+      img.src = tries === 0 ? orig : `${orig}${orig.includes("?") ? "&" : "?"}r=${tries}`;
+    }, 400 * (tries + 1));
+  }
 
   async function loadBundledData() {
     const csvRes = await fetch(assetUrl("data/entries.csv"), { cache: "no-store" });
@@ -343,6 +436,7 @@
       name,
       url: photoUrlFromName(name),
       thumb: thumbUrlFromName(name),
+      card: cardUrlFromName(name),
       parsed: parsePhotoName(name),
     }));
     state.bundled = true;
@@ -1223,9 +1317,11 @@
 
       if (i >= warmStart && i <= warmEnd) {
         prefetchCarouselSrc(src);
-        if (img.getAttribute("src") !== src) {
+        if (img.dataset.origSrc !== src || !img.hasAttribute("src")) {
           img.decoding = "async";
           img.loading = "eager";
+          img.dataset.origSrc = src;
+          img.dataset.tries = "0";
           img.src = src;
           if (typeof img.decode === "function") img.decode().catch(() => {});
         }
@@ -1413,7 +1509,7 @@
 
   function carouselCardHtml(entry) {
     const logo = agentLogoSrc(entry.agent);
-    const photoUrl = escapeHtml(entry.photo.url);
+    const photoUrl = escapeHtml(cardPhotoUrl(entry));
     return `<article class="carousel-card" data-entry-id="${escapeHtml(entry.id)}">
       <img class="carousel-photo" data-src="${photoUrl}" alt="" decoding="async">
       <strong>${escapeHtml(entry.name)}</strong>
@@ -1541,6 +1637,8 @@
     els.rollCard.hidden = true;
     els.winnerCard.hidden = false;
     els.stage.classList.add("showing-winner");
+    delete els.winnerPhoto.dataset.origSrc;
+    els.winnerPhoto.dataset.tries = "0";
     els.winnerPhoto.src = entry.photo.url;
     els.winnerName.textContent = entry.name;
     els.winnerMeta.textContent = `Entry ${entry.entryNo} · ${entry.agent} · ${entry.platform}`;
@@ -1595,7 +1693,14 @@
     // Build + warm photos during loading/countdown so the spin starts seamless.
     buildCarousel(sequence);
     appendCarouselTrail(pool, winner, 8);
-    await showLoading(2400);
+    // Download every carousel photo (first cards first) plus the winner's full photo while the
+    // loading bar runs, so the spin never starts with blank cards. Capped so a bad connection
+    // can never block the draw for long.
+    const preload = preloadImages(
+      [winner.photo.url, ...[...els.carouselTrack.querySelectorAll(".carousel-photo")].map((img) => img.dataset.src)],
+      { concurrency: 8, retries: 2, timeoutMs: 25000 }
+    );
+    await Promise.all([showLoading(2400), preload]);
     if (cancelled()) return;
     hideLoading();
     els.countdown.hidden = false;
@@ -1718,6 +1823,10 @@
   });
 
   if (els.randomiseBtn) els.randomiseBtn.addEventListener("click", () => runRandomise());
+  [els.carouselTrack, els.backdrop, els.swirlLayer].forEach((container) => {
+    if (container) container.addEventListener("error", onImageError, true);
+  });
+  if (els.winnerPhoto) els.winnerPhoto.addEventListener("error", onImageError);
   els.liveBtn.addEventListener("click", () => runDraw(false));
   els.exitBtn.addEventListener("click", leaveStage);
   window.addEventListener("resize", () => {

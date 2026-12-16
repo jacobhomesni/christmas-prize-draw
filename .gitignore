@@ -24,3 +24,5 @@ Thumbs.db
 !data/photos/**
 !data/thumbs/
 !data/thumbs/**
+!data/cards/
+!data/cards/**

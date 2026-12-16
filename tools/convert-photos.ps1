@@ -156,3 +156,6 @@ $thumbMb = (Get-ChildItem -LiteralPath $thumbsDir -File | Measure-Object Length 
 Write-Output ("Converted {0} of {1} photos" -f $sorted.Count, $files.Count)
 Write-Output ("data/photos : {0:N1} MB   data/thumbs : {1:N1} MB" -f $fullMb, $thumbMb)
 if ($failed.Count) { Write-Output "FAILED:"; $failed | ForEach-Object { Write-Output "  $_" } }
+
+# mid-size copies for the draw carousel
+& (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'make-cards.ps1') -Project $Project
