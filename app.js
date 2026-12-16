@@ -94,8 +94,10 @@
   }
 
   const AGENT_LOGOS = [
+    { file: "armstrong-gordon.jpg", label: "Armstrong Gordon", keys: ["armstrong gordon", "armstrong gordon co", "armstrong and gordon"] },
     { file: "ashton-graham-estate-agents.jpg", label: "Ashton Graham", keys: ["ashton graham", "ashton graham estate agents"] },
     { file: "bensons.jpg", label: "Bensons", keys: ["bensons"] },
+    { file: "best-lets-and-sales-ni.jpg", label: "Best Lets and Sales NI", keys: ["best lets and sales ni", "best lets and sales", "best lets sales ni", "best lets sales", "best lets"] },
     { file: "brian-todd.jpg", label: "Brian Todd", keys: ["brian todd"] },
     { file: "cps.jpg", label: "CPS", keys: ["cps"] },
     { file: "goc-estate-agents.jpg", label: "GOC Estate Agents", keys: ["goc", "goc estate agents"] },
