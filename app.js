@@ -295,6 +295,36 @@
     return new URL(`data/photos/${name}`, window.location.href).href;
   }
 
+  // Small copy (max 320px) used for the background fades and Randomise, so showing
+  // every entry at once stays light. The full photo is still used for the draw itself.
+  function thumbUrlFromName(name) {
+    return new URL(`data/thumbs/${name}`, window.location.href).href;
+  }
+
+  function smallPhotoUrl(entry) {
+    return entry.photo.thumb || entry.photo.url;
+  }
+
+  // Quietly pre-fetch the small photos so the first Randomise has everything cached.
+  function warmThumbs() {
+    const urls = state.photos.map((photo) => photo.thumb).filter(Boolean);
+    let next = 0;
+    const pump = () => {
+      const batch = urls.slice(next, next + 12);
+      next += 12;
+      batch.forEach((url) => {
+        const img = new Image();
+        img.decoding = "async";
+        img.src = url;
+        warmedThumbs.push(img);
+      });
+      if (next < urls.length) setTimeout(pump, 120);
+    };
+    warmedThumbs.length = 0;
+    setTimeout(pump, 600);
+  }
+  const warmedThumbs = [];
+
   async function loadBundledData() {
     const csvRes = await fetch(assetUrl("data/entries.csv"), { cache: "no-store" });
     if (!csvRes.ok) throw new Error("Could not load data/entries.csv");
@@ -311,12 +341,14 @@
       id: `bundled-${index}-${name}`,
       name,
       url: photoUrlFromName(name),
+      thumb: thumbUrlFromName(name),
       parsed: parsePhotoName(name),
     }));
     state.bundled = true;
     state.stayOnLoad = false;
     autoMatch();
     renderReview();
+    warmThumbs();
   }
 
   const logoImages = new Map();
@@ -531,87 +563,38 @@
     return a + (b - a) * t;
   }
 
-  function packScatterPositions(sizes, width, height) {
-    const gap = 14;
+  // One cell per entry on a jittered grid. Every entry gets its own cell, so all of them
+  // are shown at once with no overlap, however many there are. Cells are picked in random
+  // order, so which photo lands where is different every time.
+  function layoutScatter(count, width, height) {
     const pad = 10;
-    const placed = [];
-    const positions = new Array(sizes.length);
-    const order = sizes
-      .map((size, index) => ({ size, index }))
-      .sort((a, b) => b.size - a.size);
+    const availW = Math.max(40, width - pad * 2);
+    const availH = Math.max(40, height - pad * 2);
+    let best = { cols: 1, rows: Math.max(1, count), cell: 0 };
+    for (let cols = 1; cols <= Math.max(1, count); cols += 1) {
+      const rows = Math.ceil(count / cols);
+      const cell = Math.min(availW / cols, availH / rows);
+      if (cell > best.cell) best = { cols, rows, cell };
+    }
+    const cellW = availW / best.cols;
+    const cellH = availH / best.rows;
+    const minCell = Math.min(cellW, cellH);
+    const slots = [];
+    for (let i = 0; i < best.cols * best.rows; i += 1) slots.push(i);
+    const picked = shuffle(slots).slice(0, count);
 
-    // Square frames so landscape/portrait photos take the same footprint.
-    const tryPlace = (size) => {
-      const maxX = Math.max(0, width - size - pad * 2);
-      const maxY = Math.max(0, height - size - pad * 2);
-      for (let attempt = 0; attempt < 220; attempt += 1) {
-        const x = pad + Math.random() * maxX;
-        const y = pad + Math.random() * maxY;
-        const rect = { left: x, top: y, right: x + size, bottom: y + size };
-        const clear = placed.every(
-          (spot) =>
-            rect.right + gap <= spot.left ||
-            spot.right + gap <= rect.left ||
-            rect.bottom + gap <= spot.top ||
-            spot.bottom + gap <= rect.top
-        );
-        if (clear) return { x, y, rect };
-      }
-      return null;
-    };
-
-    order.forEach(({ size, index }) => {
-      let finalSize = size;
-      let placedItem = tryPlace(finalSize);
-
-      if (!placedItem) {
-        for (const scale of [0.9, 0.78, 0.66, 0.55]) {
-          finalSize = Math.max(48, Math.round(size * scale));
-          placedItem = tryPlace(finalSize);
-          if (placedItem) break;
-        }
-      }
-
-      if (!placedItem) {
-        const cols = Math.max(1, Math.ceil(Math.sqrt(sizes.length * 1.15)));
-        const rows = Math.max(1, Math.ceil(sizes.length / cols));
-        const cellW = width / cols;
-        const cellH = height / rows;
-        const slot = positions.filter(Boolean).length;
-        const col = slot % cols;
-        const row = Math.floor(slot / cols);
-        finalSize = Math.min(
-          finalSize,
-          Math.max(44, cellW - gap * 2),
-          Math.max(44, cellH - gap * 2)
-        );
-        const x = col * cellW + (cellW - finalSize) * (0.2 + Math.random() * 0.6);
-        const y = row * cellH + (cellH - finalSize) * (0.2 + Math.random() * 0.6);
-        placedItem = {
-          x: Math.max(pad, Math.min(width - finalSize - pad, x)),
-          y: Math.max(pad, Math.min(height - finalSize - pad, y)),
-          rect: null,
-        };
-        placedItem.rect = {
-          left: placedItem.x,
-          top: placedItem.y,
-          right: placedItem.x + finalSize,
-          bottom: placedItem.y + finalSize,
-        };
-      }
-
-      placed.push(placedItem.rect);
-      positions[index] = {
-        x: placedItem.x,
-        y: placedItem.y,
-        size: finalSize,
-        rot: mildTilt(),
-      };
+    return picked.map((slot) => {
+      const col = slot % best.cols;
+      const row = Math.floor(slot / best.cols);
+      const size = Math.max(20, Math.round(Math.min(120, minCell * (0.7 + Math.random() * 0.14))));
+      const margin = size * 0.12; // room for the tilt
+      const slackX = Math.max(0, cellW - size - margin * 2);
+      const slackY = Math.max(0, cellH - size - margin * 2);
+      const x = pad + col * cellW + (slackX > 0 ? margin + Math.random() * slackX : (cellW - size) / 2);
+      const y = pad + row * cellH + (slackY > 0 ? margin + Math.random() * slackY : (cellH - size) / 2);
+      return { x, y, size, rot: -16 + Math.random() * 32 };
     });
-
-    return positions;
   }
-
   function clearSwirlAnimation(img) {
     img.style.animation = "none";
     img.style.animationName = "";
@@ -638,10 +621,12 @@
           }
         }
         rot = Math.max(-28, Math.min(28, rot));
+        // Frames are square: use the real width and keep the visual centre.
+        const w = parseFloat(img.style.width) || rect.width;
         shots.set(id, {
-          x: rect.left,
-          y: rect.top,
-          w: rect.width,
+          x: rect.left + rect.width / 2 - w / 2,
+          y: rect.top + rect.height / 2 - w / 2,
+          w,
           rot,
         });
       });
@@ -655,6 +640,13 @@
     img.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${rot.toFixed(2)}deg) scale(${scale})`;
   }
 
+  // Draws a square photo whose layout box is `layoutSize` at a visual size of `size`,
+  // keeping its visual top-left at (x, y). Transform-only: no layout while animating.
+  function setSwirlPose(img, x, y, rot, size, layoutSize, extraScale) {
+    const shift = (size - layoutSize) / 2;
+    setSwirlTransform(img, x + shift, y + shift, rot, ((size / layoutSize) * extraScale).toFixed(4));
+  }
+
   function setSwirlTransformViewport(img, xPct, yPct, rot, scale) {
     img.dataset.xPct = String(xPct);
     img.dataset.yPct = String(yPct);
@@ -663,25 +655,37 @@
 
   function readSwirlPose(img) {
     const rect = img.getBoundingClientRect();
+    const size = parseFloat(img.style.width) || rect.width || 80;
     return {
-      x: rect.left,
-      y: rect.top,
+      x: rect.left + rect.width / 2 - size / 2,
+      y: rect.top + rect.height / 2 - size / 2,
       rot: Number(img.dataset.rot || 0),
-      size: rect.width || parseFloat(img.style.width) || 80,
+      size,
     };
   }
 
   function createSwirlPhoto(entry, size) {
     const img = document.createElement("img");
     img.className = "swirl-photo is-live";
-    img.src = entry.photo.url;
+    img.src = smallPhotoUrl(entry);
     img.alt = "";
     img.dataset.entryId = entry.id;
     img.decoding = "async";
-    img.loading = "lazy";
+    img.loading = "eager";
     img.style.width = `${size}px`;
     img.style.opacity = "0.7";
     return img;
+  }
+
+  // Wait (briefly) until the new photos are loaded and decoded, so nothing pops in mid-move.
+  function whenSwirlReady(imgs, maxWaitMs) {
+    const jobs = imgs.map((img) =>
+      typeof img.decode === "function" ? img.decode().catch(() => {}) : Promise.resolve()
+    );
+    return Promise.race([
+      Promise.all(jobs),
+      new Promise((resolve) => setTimeout(resolve, maxWaitMs)),
+    ]);
   }
 
   async function runRandomise() {
@@ -705,21 +709,18 @@
     const current = reusing ? null : snapshotVisiblePhotos();
     const width = window.innerWidth;
     const height = window.innerHeight;
-    const items = shuffle(pool).slice(0, Math.min(pool.length, scatterCapacity()));
+    // Every matched entry takes part: nothing is capped or left out.
+    const items = shuffle(pool);
     const keepIds = new Set(items.map((entry) => entry.id));
     existingList.forEach((img) => {
       if (!keepIds.has(img.dataset.entryId)) img.remove();
     });
-    const areaBase = Math.max(
-      56,
-      Math.min(108, Math.floor(Math.sqrt((width * height) / Math.max(items.length, 1)) * 0.52))
-    );
 
     const existing = new Map(existingList.map((img) => [img.dataset.entryId, img]));
-    // Fresh target sizes every run so packing quality does not degrade across repeats.
-    const sizes = items.map(() => Math.round(areaBase * (0.82 + Math.random() * 0.28)));
-    const finals = packScatterPositions(sizes, width, height);
+    // Fresh layout every run, so repeats never degrade.
+    const finals = layoutScatter(items.length, width, height);
     const movers = [];
+    const fresh = [];
     const used = new Set();
 
     items.forEach((entry, index) => {
@@ -740,14 +741,18 @@
         start = prev
           ? { x: prev.x, y: prev.y, rot: prev.rot, size: prev.w }
           : { ...scatterPoint(width, height, end.size, "edge"), rot: mildTilt(), size: end.size };
-        img = createSwirlPhoto(entry, start.size || end.size);
+        img = createSwirlPhoto(entry, end.size);
         layer.appendChild(img);
+        fresh.push(img);
       }
 
-      const startSize = Math.round(start.size || end.size);
-      img.style.width = `${startSize}px`;
+      // Layout size is the END size and never changes while moving; growing/shrinking is a
+      // transform scale (GPU only), so 189 photos can move together without re-layout.
+      const startSize = Math.max(8, start.size || end.size);
+      img.style.width = `${end.size}px`;
+      img.style.transition = "none";
       img.style.opacity = String(startOpacity);
-      setSwirlTransform(img, start.x, start.y, start.rot, 1);
+      setSwirlPose(img, start.x, start.y, start.rot, startSize, end.size, 1);
       img.dataset.rot = String(start.rot);
       img.dataset.xPct = "";
       img.dataset.yPct = "";
@@ -774,6 +779,11 @@
       if (!used.has(id)) img.remove();
     });
 
+    // New photos are small thumbnails (already cached), so this is near-instant. Waiting for
+    // them to decode first means nothing pops in or stutters once the movement starts.
+    if (fresh.length) await whenSwirlReady(fresh, 1500);
+    if (!state.randomising) return;
+
     layer.hidden = false;
     layer.setAttribute("aria-hidden", "false");
     stopFades();
@@ -783,6 +793,17 @@
     }
 
     state.entries = shuffle(state.entries.slice());
+
+    // Opacity eases on the compositor instead of being rewritten 189 times per frame.
+    void layer.offsetWidth;
+    movers.forEach((mover) => {
+      if (Math.abs(mover.so - 0.7) > 0.01) {
+        mover.img.style.transition = "opacity 450ms ease-out";
+        mover.img.style.opacity = "0.7";
+      } else {
+        mover.img.style.transition = "";
+      }
+    });
 
     const duration = 2400;
     const started = performance.now();
@@ -795,7 +816,6 @@
         const raw = Math.min(1, (now - started) / duration);
         const t = easeInOutCubic(raw);
         const chaos = Math.sin(raw * Math.PI);
-        const opacityT = Math.min(1, raw / 0.18);
         for (let i = 0; i < movers.length; i += 1) {
           const mover = movers[i];
           const x =
@@ -807,10 +827,8 @@
             (mover.ey - mover.sy) * t +
             mover.wanderY * chaos * Math.cos(raw * Math.PI * 2.1 + mover.phase);
           const rot = mover.sr + (mover.er - mover.sr) * t + mover.wobble * chaos;
-          const size = Math.round(lerp(mover.ss, mover.es, t));
-          mover.img.style.width = `${size}px`;
-          mover.img.style.opacity = String(lerp(mover.so, 0.7, opacityT));
-          setSwirlTransform(mover.img, x, y, rot, 1 + 0.035 * chaos);
+          const size = lerp(mover.ss, mover.es, t);
+          setSwirlPose(mover.img, x, y, rot, size, mover.es, 1 + 0.035 * chaos);
         }
         if (raw < 1) state.scatterRaf = requestAnimationFrame(tick);
         else {
@@ -830,6 +848,7 @@
       const xPct = (mover.ex / viewW) * 100;
       const yPct = (mover.ey / viewH) * 100;
       mover.img.style.width = `${mover.es}px`;
+      mover.img.style.transition = "";
       clearSwirlAnimation(mover.img);
       // Force a clean animation restart so repeats do not inherit old delays.
       void mover.img.offsetWidth;
@@ -856,12 +875,7 @@
     if (!imgs.length) return;
     const width = window.innerWidth;
     const height = window.innerHeight;
-    const areaBase = Math.max(
-      56,
-      Math.min(108, Math.floor(Math.sqrt((width * height) / Math.max(imgs.length, 1)) * 0.52))
-    );
-    const sizes = imgs.map(() => Math.round(areaBase * (0.82 + Math.random() * 0.28)));
-    const finals = packScatterPositions(sizes, width, height);
+    const finals = layoutScatter(imgs.length, width, height);
     imgs.forEach((img, index) => {
       const end = finals[index];
       const rot = Number(img.dataset.rot || mildTilt());
@@ -996,14 +1010,6 @@
     return cap;
   }
 
-  function scatterCapacity() {
-    const width = window.innerWidth || 1;
-    const height = window.innerHeight || 1;
-    const cell = 100;
-    const cap = Math.max(24, Math.min(72, Math.floor((width * height) / (cell * cell * 1.55))));
-    if (width <= 820) return Math.min(cap, 40);
-    return cap;
-  }
 
   function clearSwirl() {
     if (state.scatterRaf) {
@@ -1077,17 +1083,21 @@
     if (!pool.length || els.reviewPage.hidden || !els.stage.hidden) return;
     const entry = nextFadePhoto(pool);
     if (!entry || !entry.photo) return;
+    const size = 68 + Math.round(Math.random() * 52);
+    const spot = fadeSpot(size);
+    if (!spot) {
+      // No free space right now: put this entry back at the front so it is never skipped.
+      state.fadeQueue.unshift(entry);
+      return;
+    }
     state.fadeShown.add(entry.id);
     const img = document.createElement("img");
     img.className = "fade-photo";
-    img.src = entry.photo.url;
+    img.src = smallPhotoUrl(entry);
     img.alt = "";
     img.decoding = "async";
     img.loading = "lazy";
     img.dataset.entryId = entry.id;
-    const size = 68 + Math.round(Math.random() * 52);
-    const spot = fadeSpot(size);
-    if (!spot) return;
     img.style.left = `${spot.left}%`;
     img.style.top = `${spot.top}%`;
     img.style.width = `${size}px`;

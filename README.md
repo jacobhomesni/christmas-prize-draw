@@ -27,3 +27,13 @@ No build step. Static HTML, CSS, and JavaScript only.
 ```bash
 npx --yes serve .
 ```
+
+## Updating the photos
+
+Photos are bundled as small JPGs. After changing the entries folder, run this once from the project folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\convert-photos.ps1 -Source "C:\path\to\Entries from Stephen"
+```
+
+It writes `data/photos` (max 1000px, used for the draw), `data/thumbs` (max 320px, used for the background fades and Randomise) and `data/photos.json`. File names are kept exactly, so matching to the CSV does not change. Then commit and push.

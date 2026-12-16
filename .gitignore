@@ -22,3 +22,5 @@ Thumbs.db
 !data/photos.json
 !data/photos/
 !data/photos/**
+!data/thumbs/
+!data/thumbs/**
