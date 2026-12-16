@@ -100,6 +100,7 @@
     { file: "best-lets-and-sales-ni.jpg", label: "Best Lets and Sales NI", keys: ["best lets and sales ni", "best lets and sales", "best lets sales ni", "best lets sales", "best lets"] },
     { file: "brian-todd.jpg", label: "Brian Todd", keys: ["brian todd"] },
     { file: "cps.jpg", label: "CPS", keys: ["cps"] },
+    { file: "dalzell-property.jpg", label: "Dalzell Property", keys: ["dalzell", "dalzell property", "dalzell property lisburn"] },
     { file: "goc-estate-agents.jpg", label: "GOC Estate Agents", keys: ["goc", "goc estate agents"] },
     { file: "governor-rocks.jpg", label: "Governor Rocks", keys: ["governor rocks"] },
     { file: "henry-graham-estate-agents.jpg", label: "Henry Graham Estate Agents", keys: ["henry graham", "henry graham estate agents"] },
