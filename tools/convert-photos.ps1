@@ -103,6 +103,14 @@ function Read-WithWic([string]$path) {
   } finally { $stream.Dispose() }
 }
 
+# Photos listed in tools\flip.txt (one regex per line, matched against the file name without
+# extension) are mirrored left-right, e.g. selfies where the sign text came out reversed.
+$flipFile = Join-Path $Project 'tools\flip.txt'
+$flipPatterns = @()
+if (Test-Path -LiteralPath $flipFile) {
+  $flipPatterns = @(Get-Content -LiteralPath $flipFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
+}
+
 $extOk = '\.(jpe?g|png|webp|gif|bmp)$'
 $files = Get-ChildItem -LiteralPath $Source -File | Where-Object { $_.Name -match $extOk } | Sort-Object Name
 $names = New-Object System.Collections.Generic.List[string]
@@ -123,10 +131,13 @@ foreach ($f in $files) {
       $isJpg = $f.Extension -match '^\.jpe?g$'
       $hadRotate = ($img.PropertyIdList -contains 0x0112) -and ([int]($img.GetPropertyItem(0x0112).Value[0]) -ne 1)
       $small = [Math]::Max($img.Width, $img.Height) -le $MaxSide
-      if ($isJpg -and $small -and -not $hadRotate) {
+      $flip = $false
+      foreach ($pat in $flipPatterns) { if ($base -match $pat) { $flip = $true } }
+      if ($isJpg -and $small -and -not $hadRotate -and -not $flip) {
         Copy-Item -LiteralPath $f.FullName -Destination $fullDest -Force
       } else {
         [void](Rotate-FromExif $img)
+        if ($flip) { $img.RotateFlip([System.Drawing.RotateFlipType]::RotateNoneFlipX) }
         Save-Scaled $img $fullDest $MaxSide $fullParams
       }
       # thumbnails come from the (already upright) image

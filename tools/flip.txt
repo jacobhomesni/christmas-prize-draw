@@ -1,0 +1,4 @@
+# Photos to mirror left-right when running convert-photos.ps1.
+# One regex per line (case-insensitive), matched against the file name without its extension.
+^david logan facebook entry
+^angela dougherty facebook entry
